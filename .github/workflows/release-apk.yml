@@ -32,9 +32,12 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - uses: android-actions/setup-android@v3
+      # v3 still asks sdkmanager for the retired `tools` package and fails with
+      # "Failed to find package 'tools'". v4 installs cmdline-tools only; list
+      # the packages we actually need (no legacy `tools`).
+      - uses: android-actions/setup-android@v4
         with:
-          packages: 'tools platform-tools platforms;android-36 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
 
       - name: Install JS deps
         run: bun install --frozen-lockfile
