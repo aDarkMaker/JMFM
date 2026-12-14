@@ -1,5 +1,9 @@
 import {beforeEach, describe, expect, mock, test} from 'bun:test';
-import {mockCapacitorCore, mockCapacitorFilesystem} from './helpers/capacitor';
+import {
+  mockCapacitorCore,
+  mockCapacitorFilesystem,
+  mockSafStorage,
+} from './helpers/capacitor';
 
 type Settings = {downloadPath: string; downloadTreeUri?: string};
 
@@ -11,14 +15,14 @@ mock.module('@/web/stores/settings', () => ({
   useSettingsStore: {getState: () => ({settings})},
 }));
 
-mock.module('@/core/fs/saf/safStorage', () => ({
+mockSafStorage({
   safEntryExists: async (_treeUri: string, rel: string) => {
     probed.push(rel);
     return files.get(rel) === true;
   },
   safGetEntryUri: async (_treeUri: string, rel: string) => `content://tree/${rel}`,
   safListDirectory: async () => [],
-}));
+});
 
 mockCapacitorCore({
   Capacitor: {

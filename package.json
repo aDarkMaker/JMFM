@@ -12,7 +12,7 @@
     "apk:release": "bash scripts/build-apk.sh release",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --isolate",
     "check": "bun run check:icons && bun run check:tokens && bun run check:ui && bun run check:i18n && bun run check:debug && bun scripts/check-release.ts",
     "check:icons": "bun scripts/check-icons.ts",
     "check:tokens": "bun scripts/check-tokens.ts",

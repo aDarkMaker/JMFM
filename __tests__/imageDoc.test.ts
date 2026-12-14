@@ -1,5 +1,9 @@
 import {beforeEach, describe, expect, mock, test} from 'bun:test';
-import {mockCapacitorCore, mockCapacitorFilesystem} from './helpers/capacitor';
+import {
+  mockCapacitorCore,
+  mockCapacitorFilesystem,
+  mockSafStorage,
+} from './helpers/capacitor';
 
 let native = true;
 let readdirError: Error | null = null;
@@ -18,10 +22,10 @@ mockCapacitorCore({
   },
 });
 
-mock.module('@/core/fs/saf/safStorage', () => ({
+mockSafStorage({
   safListDirectory: async () => [],
   safGetEntryUri: async (_treeUri: string, rel: string) => `content://tree/${rel}`,
-}));
+});
 
 mockCapacitorFilesystem({
   Filesystem: {

@@ -1,6 +1,7 @@
-/** @capacitor/core stubs must keep the real exports; plugin packages call registerPlugin/WebPlugin at load time. */
+/** Capacitor / SAF stubs must spread the real module; Bun mock.module leaks across files in one process. */
 import * as realCore from '@capacitor/core';
 import * as realFilesystem from '@capacitor/filesystem';
+import * as realSafStorage from '@/core/fs/saf/safStorage';
 import {mock} from 'bun:test';
 
 type CoreOverrides = Omit<Partial<typeof realCore>, 'Capacitor' | 'CapacitorHttp'> & {
@@ -30,5 +31,12 @@ export function mockCapacitorFilesystem(overrides: FilesystemOverrides = {}): vo
     ...realFilesystem,
     ...rest,
     Filesystem: {...realFilesystem.Filesystem, ...filesystem},
+  }));
+}
+
+export function mockSafStorage(overrides: Partial<typeof realSafStorage> = {}): void {
+  mock.module('@/core/fs/saf/safStorage', () => ({
+    ...realSafStorage,
+    ...overrides,
   }));
 }
