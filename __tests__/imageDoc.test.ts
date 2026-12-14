@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, mock, test} from 'bun:test';
+import {mockCapacitorCore, mockCapacitorFilesystem} from './helpers/capacitor';
 
 let native = true;
 let readdirError: Error | null = null;
@@ -10,28 +11,27 @@ mock.module('@/web/stores/settings', () => ({
   },
 }));
 
-mock.module('@capacitor/core', () => ({
+mockCapacitorCore({
   Capacitor: {
     isNativePlatform: () => native,
     convertFileSrc: (uri: string) => `https://localhost/_capacitor_content_/${uri}`,
   },
-}));
+});
 
 mock.module('@/core/fs/saf/safStorage', () => ({
   safListDirectory: async () => [],
   safGetEntryUri: async (_treeUri: string, rel: string) => `content://tree/${rel}`,
 }));
 
-mock.module('@capacitor/filesystem', () => ({
-  Directory: {Documents: 'DOCUMENTS'},
+mockCapacitorFilesystem({
   Filesystem: {
     readdir: async () => {
       if (readdirError) throw readdirError;
-      return {files: files.map((name) => ({name, type: 'file'}))};
+      return {files: files.map((name) => ({name, type: 'file'}))} as never;
     },
     getUri: async ({path}: {path: string}) => ({uri: `file:///docs/${path}`}),
   },
-}));
+});
 
 const {clearImageDocCache, loadImageDocMeta, MissingPagesError} = await import(
   '@/web/reader/image-doc'

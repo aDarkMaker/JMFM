@@ -1,4 +1,5 @@
 import {beforeEach, describe, expect, mock, test} from 'bun:test';
+import {mockCapacitorCore, mockCapacitorFilesystem} from './helpers/capacitor';
 
 type Settings = {downloadPath: string; downloadTreeUri?: string};
 
@@ -19,23 +20,22 @@ mock.module('@/core/fs/saf/safStorage', () => ({
   safListDirectory: async () => [],
 }));
 
-mock.module('@capacitor/core', () => ({
+mockCapacitorCore({
   Capacitor: {
     isNativePlatform: () => true,
     convertFileSrc: (uri: string) => `https://localhost/_capacitor_content_/${uri}`,
   },
-}));
+});
 
-mock.module('@capacitor/filesystem', () => ({
-  Directory: {Documents: 'DOCUMENTS'},
+mockCapacitorFilesystem({
   Filesystem: {
     stat: async ({path}: {path: string}) => {
       if (files.get(path) !== true) throw new Error('missing');
-      return {};
+      return {} as never;
     },
     getUri: async ({path}: {path: string}) => ({uri: `file:///docs/${path}`}),
   },
-}));
+});
 
 const {clearCoverCache, coverSrcChain, resolveCoverSrc, peekCoverSrc} = await import(
   '@/web/library/coverCache'

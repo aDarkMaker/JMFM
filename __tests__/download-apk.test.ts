@@ -1,28 +1,31 @@
-import {describe, expect, test, mock, afterAll} from 'bun:test';
+import {describe, expect, test, afterAll} from 'bun:test';
 import {sha256HexOf} from '@/core/util/sha256';
+import {
+  mockCapacitorCore,
+  mockCapacitorFilesystem,
+  type HttpClientGet,
+} from './helpers/capacitor';
 
 let writes: {data: string; first: boolean}[] = [];
 
-mock.module('@capacitor/core', () => ({
+mockCapacitorCore({
   Capacitor: {isNativePlatform: () => false},
-  CapacitorHttp: {
-    get: async () => ({status: 404, data: ''}),
-  },
-}));
+  CapacitorHttp: {get: (async () => ({status: 404, data: ''}) as never) as HttpClientGet},
+});
 
-mock.module('@capacitor/filesystem', () => ({
-  Directory: {Cache: 'cache'},
+mockCapacitorFilesystem({
   Filesystem: {
     deleteFile: async () => undefined,
-    writeFile: async (o: {data: string}) => {
-      writes.push({data: o.data, first: true});
+    writeFile: async (o: {data: string | Blob}) => {
+      writes.push({data: String(o.data), first: true});
+      return {uri: 'cache://JMFM-update.apk'};
     },
-    appendFile: async (o: {data: string}) => {
-      writes.push({data: o.data, first: false});
+    appendFile: async (o: {data: string | Blob}) => {
+      writes.push({data: String(o.data), first: false});
     },
-    getUri: async () => ({uri: 'cache://JMFM-update.apk'}),
+    getUri: async () => ({uri: 'cache://JMFM-update.apk'}) as never,
   },
-}));
+});
 
 const {downloadApkToCache} = await import('@/core/update/download-apk');
 const {base64ToBytes} = await import('@/core/util/base64');

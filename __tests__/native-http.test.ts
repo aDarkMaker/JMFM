@@ -1,14 +1,17 @@
-import {describe, expect, test, mock} from 'bun:test';
+import {describe, expect, test} from 'bun:test';
+import {mockCapacitorCore, type HttpClientGet} from './helpers/capacitor';
+
+function stubHttp(get: HttpClientGet): void {
+  mockCapacitorCore({
+    Capacitor: {isNativePlatform: () => true},
+    CapacitorHttp: {get},
+  });
+}
 
 describe('NativeHttpClient binary responses', () => {
   test('re-encodes parsed JSON objects (application/json content-type)', async () => {
     const body = {code: 200, data: 'aGVsbG8='};
-    mock.module('@capacitor/core', () => ({
-      Capacitor: {isNativePlatform: () => true},
-      CapacitorHttp: {
-        get: async () => ({status: 200, data: body}),
-      },
-    }));
+    stubHttp(async () => ({status: 200, data: body}) as never);
 
     const {NativeHttpClient} = await import('@/core/net/native-http');
     const {bytesOf} = await import('@/core/net/http');
@@ -21,12 +24,7 @@ describe('NativeHttpClient binary responses', () => {
   });
 
   test('passes base64 strings through for non-JSON content types', async () => {
-    mock.module('@capacitor/core', () => ({
-      Capacitor: {isNativePlatform: () => true},
-      CapacitorHttp: {
-        get: async () => ({status: 200, data: 'aGVsbG8='}),
-      },
-    }));
+    stubHttp(async () => ({status: 200, data: 'aGVsbG8='}) as never);
 
     const {NativeHttpClient} = await import('@/core/net/native-http');
     const {bytesOf} = await import('@/core/net/http');
@@ -37,12 +35,7 @@ describe('NativeHttpClient binary responses', () => {
   });
 
   test('treats non-base64 garbage as a retryable failure', async () => {
-    mock.module('@capacitor/core', () => ({
-      Capacitor: {isNativePlatform: () => true},
-      CapacitorHttp: {
-        get: async () => ({status: 200, data: '<html>blocked</html>'}),
-      },
-    }));
+    stubHttp(async () => ({status: 200, data: '<html>blocked</html>'}) as never);
 
     const {NativeHttpClient} = await import('@/core/net/native-http');
     const client = new NativeHttpClient({maxRetries: 1});
