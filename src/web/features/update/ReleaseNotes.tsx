@@ -1,7 +1,6 @@
 /**
  * Renders manifest `notes` as readable blocks instead of raw Markdown markers.
  */
-import {t} from '@/web/i18n';
 import {parseNotes} from './notes';
 import styles from './updatePrompt.module.css';
 
@@ -15,7 +14,6 @@ export function ReleaseNotes({notes}: ReleaseNotesProps) {
 
   return (
     <div className={styles.notes}>
-      <span className={styles.notesTitle}>{t('update.notesTitle')}</span>
       {blocks.map((block, index) => {
         if (block.kind === 'heading') {
           return (

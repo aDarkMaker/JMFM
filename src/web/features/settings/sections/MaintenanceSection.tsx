@@ -15,7 +15,7 @@ import {useLibraryRepair} from '../useLibraryRepair';
 import styles from '../settings.module.css';
 
 interface DialogState {
-  title: string;
+  title: ReactNode;
   message: ReactNode;
   kind: 'alert' | 'repair';
   payload?: RepairOutcome;
@@ -71,18 +71,16 @@ export function MaintenanceSection({imageFormat}: MaintenanceSectionProps) {
       return;
     }
     if (!canInstallInApp) {
+      const latest = result.latest ? `v${result.latest.replace(/^v/i, '')}` : '';
       setDialog({
         kind: 'alert',
-        title: t('update.newVersion'),
-        message: (
-          <span className={styles.dialogBody}>
-            <span>
-              {t('update.newVersionNote', {latest: result.latest ?? '', current: result.current})}
-            </span>
-            <ReleaseNotes notes={result.releaseNotes} />
-            <span className={styles.dialogHint}>{t('update.androidOnly')}</span>
-          </span>
+        title: (
+          <>
+            <span>{t('update.newVersion')}</span>
+            {latest ? <span className={styles.dialogVersion}>{latest}</span> : null}
+          </>
         ),
+        message: <ReleaseNotes notes={result.releaseNotes} />,
       });
       return;
     }
@@ -101,6 +99,13 @@ export function MaintenanceSection({imageFormat}: MaintenanceSectionProps) {
             ? t('update.githubSubtitle')
             : t('update.androidOnly');
 
+  const repairSubtitle =
+    repairPhase === 'scanning'
+      ? t('settings.scanProgress', {done: repairDone, total: repairTotal})
+      : repairPhase === 'queued'
+        ? repairMessage || t('settings.repairing')
+        : t('settings.repairHint');
+
   const confirm = () => {
     if (dialog?.kind === 'repair' && dialog.payload?.kind === 'confirm') {
       const payload = dialog.payload.issues;
@@ -118,26 +123,10 @@ export function MaintenanceSection({imageFormat}: MaintenanceSectionProps) {
           variant="plain"
           icon="healing"
           title={t('settings.repair')}
-          subtitle={repairPhase === 'scanning' ? t('settings.repairing') : t('settings.repairHint')}
+          subtitle={repairSubtitle}
           loading={repairPhase === 'scanning'}
           onClick={() => void handleRepair(libraryItems).then(applyOutcome)}
         />
-        {repairPhase === 'scanning' ? (
-          <div className={styles.progress}>
-            <ProgressBar
-              progress={repairTotal > 0 ? Math.round((repairDone / repairTotal) * 100) : 0}
-              status="running"
-              indeterminate={repairTotal === 0}
-            />
-            <span className={styles.progressHint}>
-              {t('settings.scanProgress', {done: repairDone, total: repairTotal})}
-            </span>
-          </div>
-        ) : repairPhase === 'queued' ? (
-          <div className={styles.progress}>
-            <span className={styles.progressHint}>{repairMessage}</span>
-          </div>
-        ) : null}
         <ListTile
           variant="plain"
           icon="update"

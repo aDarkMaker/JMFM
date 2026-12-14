@@ -120,6 +120,10 @@
      photos can be pure white, so a 35–45% wash cannot carry white labels. */
   --scrim-chrome: rgba(0, 0, 0, 0.72);
   --ink-on-cover: var(--c-ink-050);
+  /* Cover action buttons (share / dismiss / favorite): dark glass + light ink. */
+  --cover-action-bg: rgba(0, 0, 0, 0.72);
+  --cover-action-ink: var(--c-ink-050);
+  --cover-action-edge: transparent;
   --color-favorite: var(--c-gold-400);
   --focus-ring: 0 0 0 2px var(--c-ember-halo);
 
@@ -279,6 +283,10 @@
   --scrim-weak: rgba(0, 0, 0, 0.35);
   --scrim-chrome: rgba(0, 0, 0, 0.72);
   --ink-on-cover: var(--c-ink-050);
+  /* Light theme: frosted card glass + dark ink, not the dark-mode wash. */
+  --cover-action-bg: color-mix(in srgb, var(--surface-card) 88%, transparent);
+  --cover-action-ink: var(--ink-primary);
+  --cover-action-edge: var(--color-edge);
   --color-favorite: #d9a007;
   --focus-ring: 0 0 0 2px rgba(246, 90, 26, 0.28);
 

@@ -21,6 +21,10 @@ describe('validateTagInput', () => {
   it('rejects case-insensitive duplicates', () => {
     expect(validateTagInput('NTR', ['ntr'])).toEqual({ok: false, reason: 'duplicate'});
   });
+
+  it('rejects a tag that already lives in the other list', () => {
+    expect(validateTagInput('校园', ['NTR', '校园'])).toEqual({ok: false, reason: 'duplicate'});
+  });
 });
 
 describe('setFilterTag', () => {

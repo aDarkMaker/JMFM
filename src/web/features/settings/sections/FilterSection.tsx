@@ -11,6 +11,7 @@ import {
   suggestFilterTags,
   type FilterMode,
 } from '@/web/library/filterTags';
+import {FILTER_SUGGEST_FALLBACKS} from '@/web/library/tags';
 import {ListGroup} from '@/web/ui/ListGroup';
 import type {Settings} from '@/data/settings';
 import type {FilterEntry} from './TagFilter';
@@ -37,10 +38,14 @@ export function FilterSection({settings, update}: FilterSectionProps) {
     [settings.blacklistTags, settings.whitelistTags]
   );
 
-  const suggestions = useMemo(
-    () => suggestFilterTags(libraryItems, [...settings.blacklistTags, ...settings.whitelistTags]),
-    [libraryItems, settings.blacklistTags, settings.whitelistTags]
-  );
+  const suggestions = useMemo(() => {
+    const existing = [...settings.blacklistTags, ...settings.whitelistTags];
+    const fromLib = suggestFilterTags(libraryItems, existing);
+    if (fromLib.length >= 8) return fromLib;
+    const taken = new Set([...existing, ...fromLib].map((t) => t.toLowerCase()));
+    const pad = FILTER_SUGGEST_FALLBACKS.filter((t) => !taken.has(t.toLowerCase()));
+    return [...fromLib, ...pad].slice(0, 8);
+  }, [libraryItems, settings.blacklistTags, settings.whitelistTags]);
 
   const add = (tag: string) => {
     void update(setFilterTag(lists, tag, composerMode));
@@ -50,24 +55,21 @@ export function FilterSection({settings, update}: FilterSectionProps) {
     void update(removeFilterTag(lists, tag, mode));
   };
 
-  const move = (tag: string, from: FilterMode) => {
-    void update(setFilterTag(lists, tag, from === 'blacklist' ? 'whitelist' : 'blacklist'));
-  };
-
   return (
     <ListGroup id="group-filter" index="05" title={t('settings.filter')}>
       <div className={styles.filterBody}>
         <TagFilter
           entries={entries}
-          blacklistCount={settings.blacklistTags.length}
-          whitelistCount={settings.whitelistTags.length}
           composerMode={composerMode}
           suggestions={suggestions}
           onComposerModeChange={setComposerMode}
           onAdd={add}
           onRemove={remove}
-          onMove={move}
-          onClear={() => void update({blacklistTags: [], whitelistTags: []})}
+          onClear={(mode) =>
+            void update(
+              mode === 'blacklist' ? {blacklistTags: []} : {whitelistTags: []}
+            )
+          }
         />
       </div>
     </ListGroup>

@@ -1,6 +1,6 @@
 /**
- * Content-filter editor: one always-visible tag list where each row carries its own
- * black/white mode, plus a composer that decides where new tags land.
+ * Content-filter editor: composer picks the active list; the panel only shows
+ * that list. Clear is scoped to the active list; add rejects any cross-list hit.
  */
 import {t} from '@/web/i18n';
 import {useMemo, useState} from 'react';
@@ -10,7 +10,6 @@ import {validateTagInput} from '@/web/library/filterTags';
 import {Input} from '@/web/ui/Input';
 import {IconButton} from '@/web/ui/IconButton';
 import {Chip} from '@/web/ui/Chip';
-import {Divider} from '@/web/ui/Divider';
 import {EmptyState} from '@/web/ui/EmptyState';
 import {ConfirmDialog} from '@/web/ui/ConfirmDialog';
 import {Icon} from '@/web/shared/Icon';
@@ -23,27 +22,21 @@ export interface FilterEntry {
 
 export interface TagFilterProps {
   entries: FilterEntry[];
-  blacklistCount: number;
-  whitelistCount: number;
   composerMode: FilterMode;
   suggestions: string[];
   onComposerModeChange(mode: FilterMode): void;
   onAdd(tag: string): void;
   onRemove(tag: string, mode: FilterMode): void;
-  onMove(tag: string, mode: FilterMode): void;
-  onClear(): void;
+  onClear(mode: FilterMode): void;
 }
 
 export function TagFilter({
   entries,
-  blacklistCount,
-  whitelistCount,
   composerMode,
   suggestions,
   onComposerModeChange,
   onAdd,
   onRemove,
-  onMove,
   onClear,
 }: TagFilterProps) {
   const [value, setValue] = useState('');
@@ -53,14 +46,16 @@ export function TagFilter({
   const modeLabel = (mode: FilterMode) =>
     mode === 'blacklist' ? t('filter.modeBlack') : t('filter.modeWhite');
 
-  const targetTags = useMemo(
-    () => entries.filter((entry) => entry.mode === composerMode).map((entry) => entry.tag),
+  const visibleEntries = useMemo(
+    () => entries.filter((entry) => entry.mode === composerMode),
     [entries, composerMode]
   );
 
+  // Both lists share one namespace: a tag may live in only one of them.
+  const allTags = useMemo(() => entries.map((entry) => entry.tag), [entries]);
+
   const commit = (raw: string) => {
-    // Duplicates only block the target list; a hit in the other list is a move.
-    const result = validateTagInput(raw, targetTags);
+    const result = validateTagInput(raw, allTags);
     if (!result.ok) {
       setError(
         result.reason === 'empty'
@@ -118,6 +113,16 @@ export function TagFilter({
         >
           <Icon name="add" size={18} />
         </IconButton>
+        <IconButton
+          className={styles.clear}
+          label={t('filter.clearAll')}
+          variant="plain"
+          size="md"
+          disabled={visibleEntries.length === 0}
+          onClick={() => setConfirmClear(true)}
+        >
+          <Icon name="delete" size={20} />
+        </IconButton>
       </div>
       {error != null ? (
         <p className={styles.error} role="alert">
@@ -125,58 +130,47 @@ export function TagFilter({
         </p>
       ) : null}
 
-      <div className={styles.summary}>
-        <span className={styles.count}>{t('filter.summary', {black: blacklistCount, white: whitelistCount})}</span>
-        {entries.length > 0 ? (
-          <button type="button" className={styles.clear} onClick={() => setConfirmClear(true)}>
-            {t('filter.clearAll')}
-          </button>
-        ) : null}
+      <div className={styles.body}>
+        {visibleEntries.length === 0 ? (
+          <EmptyState
+            fill
+            icon="bookmark"
+            title={t('filter.emptyTitle')}
+            hint={t('filter.emptyHint')}
+          />
+        ) : (
+          <div className={styles.list}>
+            {visibleEntries.map((entry) => (
+              <div key={`${entry.mode}:${entry.tag}`} className={styles.row}>
+                <span className={[styles.dot, styles[entry.mode]].join(' ')} aria-hidden />
+                <span className={styles.tag}>{entry.tag}</span>
+                <IconButton
+                  className={styles.rowAction}
+                  label={t('filter.removeTag', {tag: entry.tag})}
+                  variant="plain"
+                  size="md"
+                  onClick={() => onRemove(entry.tag, entry.mode)}
+                >
+                  <Icon name="close" size={18} />
+                </IconButton>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-
-      {entries.length === 0 ? (
-        <EmptyState icon="bookmark" title={t('filter.emptyTitle')} hint={t('filter.emptyHint')} />
-      ) : (
-        <Divider spacing="none" />
-      )}
-
-      {entries.length > 0 ? (
-        <div className={styles.list}>
-          {entries.map((entry) => (
-            <div key={`${entry.mode}:${entry.tag}`} className={styles.row}>
-              <button
-                type="button"
-                className={[styles.pill, styles[entry.mode]].join(' ')}
-                aria-label={t('filter.moveTo', {
-                  tag: entry.tag,
-                  mode: modeLabel(entry.mode === 'blacklist' ? 'whitelist' : 'blacklist'),
-                })}
-                onClick={() => onMove(entry.tag, entry.mode)}
-              >
-                <Icon name="sync" size={12} />
-                {modeLabel(entry.mode)}
-              </button>
-              <span className={styles.tag}>{entry.tag}</span>
-              <IconButton
-                className={styles.rowAction}
-                label={t('filter.removeTag', {tag: entry.tag})}
-                variant="plain"
-                size="md"
-                onClick={() => onRemove(entry.tag, entry.mode)}
-              >
-                <Icon name="close" size={18} />
-              </IconButton>
-            </div>
-          ))}
-        </div>
-      ) : null}
 
       {suggestions.length > 0 ? (
         <div className={styles.suggest}>
           {suggestions.map((tag) => (
-            <Chip key={tag} size="sm" className={styles.suggestChip} onClick={() => commit(tag)}>
+            <Chip
+              key={tag}
+              size="sm"
+              className={styles.suggestChip}
+              title={tag}
+              onClick={() => commit(tag)}
+            >
               <Icon name="add" size={12} />
-              {tag}
+              <span className={styles.suggestLabel}>{tag}</span>
             </Chip>
           ))}
         </div>
@@ -184,13 +178,13 @@ export function TagFilter({
 
       <ConfirmDialog
         open={confirmClear}
-        title={t('filter.clearTitle')}
-        message={t('filter.clearMessage')}
+        title={t('filter.clearTitle', {mode: modeLabel(composerMode)})}
+        message={t('filter.clearMessage', {mode: modeLabel(composerMode)})}
         confirmLabel={t('common.clear')}
         danger
         onConfirm={() => {
           setConfirmClear(false);
-          onClear();
+          onClear(composerMode);
         }}
         onCancel={() => setConfirmClear(false)}
       />

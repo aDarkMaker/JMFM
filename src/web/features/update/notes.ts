@@ -33,17 +33,23 @@ export function parseNotes(raw: string | null | undefined): NoteBlock[] {
     const heading = HEADING_RE.exec(stripped);
     if (heading) {
       const text = stripInline(heading[1]);
-      if (text) blocks.push({kind: 'heading', text});
+      // Dialog title already names the release; drop "JMFM 3.x" banners.
+      if (text && !/^JMFM\s+v?\d/i.test(text)) blocks.push({kind: 'heading', text});
       continue;
     }
     const bullet = BULLET_RE.exec(stripped) ?? ORDERED_RE.exec(stripped);
     if (bullet) {
       const text = stripInline(bullet[1]);
-      if (text) blocks.push({kind: 'bullet', text});
+      if (text && !isInstallCta(text)) blocks.push({kind: 'bullet', text});
       continue;
     }
     const text = stripInline(stripped);
-    if (text) blocks.push({kind: 'text', text});
+    // Release bodies often end with an install CTA that the dialog already covers.
+    if (text && !isInstallCta(text)) blocks.push({kind: 'text', text});
   }
   return blocks;
+}
+
+function isInstallCta(text: string): boolean {
+  return /^下载\s*.+\s*安装/.test(text);
 }

@@ -1,24 +1,15 @@
 package com.jmfmobile;
 
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
-import android.provider.Settings;
-import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/**
- * JS-facing control for the foreground service that keeps the download queue
- * alive while the app is backgrounded. Also exposes the battery-optimization
- * exemption entry point, since stock Android freezes even foreground services
- * on heavily optimized OEM builds.
- */
+/** JS-facing control for the foreground service that keeps downloads alive. */
 @CapacitorPlugin(name = "DownloadKeepAlive")
 public class DownloadKeepAlivePlugin extends Plugin {
 
@@ -114,44 +105,6 @@ public class DownloadKeepAlivePlugin extends Plugin {
             // Service already gone.
         }
         releaseWakeLock();
-        call.resolve();
-    }
-
-    /** True when the app already has an exemption from battery optimizations. */
-    @PluginMethod
-    public void isIgnoringBatteryOptimizations(PluginCall call) {
-        PowerManager pm = powerManager();
-        boolean ignoring = true;
-        if (pm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            ignoring = pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
-        }
-        JSObject result = new JSObject();
-        result.put("ignoring", ignoring);
-        call.resolve(result);
-    }
-
-    /** Opens the OEM battery-optimization exemption dialog for this app. */
-    @PluginMethod
-    public void requestIgnoreBatteryOptimizations(PluginCall call) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
-            call.resolve();
-            return;
-        }
-        Context context = getContext();
-        String pkg = context.getPackageName();
-        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-        intent.setData(Uri.parse("package:" + pkg));
-        ComponentName handler = intent.resolveActivity(context.getPackageManager());
-        if (handler == null) {
-            // Fall back to the read-only list when the OEM hides the dialog.
-            intent = new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-            call.resolve();
-            return;
-        }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(intent);
         call.resolve();
     }
 }

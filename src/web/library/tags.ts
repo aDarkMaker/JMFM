@@ -34,6 +34,18 @@ export function topTags(items: Array<Pick<LibraryItem, 'tags'>>, n = 4): string[
     .map(([tag]) => tag);
 }
 
+/** Fallback chips when the library has too few tags to fill the filter suggest grid. */
+export const FILTER_SUGGEST_FALLBACKS = [
+  '巨乳',
+  '单行本',
+  '校服',
+  '露出',
+  'NTR',
+  '百合',
+  '全彩',
+  '超长标签用来测试省略号显示效果',
+] as const;
+
 /** Dedupe tags and sort favorite hits first while keeping the rest stable. */
 export function rankTagsByFavorites(tags: string[], favTags: string[]): string[] {
   const favSet = new Set(favTags);

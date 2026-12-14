@@ -13,6 +13,9 @@
   box-shadow: var(--shadow-1);
   text-align: left;
   flex-shrink: 0;
+  /* Buttons insert a baseline gap under replaced children; kill it so the
+     poster sits flush under the radius clip. */
+  line-height: 0;
   transition: border-color var(--dur-fast) var(--ease-out);
 }
 
@@ -20,7 +23,17 @@
   border-color: var(--accent-primary);
 }
 
-/* Spec bar riding on top of the cover scrim. */
+/* Bleed past the 1px border so radius anti-alias never flashes canvas. */
+.poster {
+  position: absolute;
+  inset: -1px;
+  width: auto;
+  height: auto;
+  z-index: 0;
+}
+
+/* Spec bar always rides dark cover chrome so light theme frost doesn't
+   read as a separate header with a seam above the artwork. */
 .bar {
   position: absolute;
   top: 0;
@@ -31,10 +44,10 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--color-edge-strong);
   background: var(--scrim-chrome);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  line-height: normal;
 }
 
 .index {
@@ -76,6 +89,7 @@
   padding: var(--space-4);
   min-width: 0;
   pointer-events: none;
+  line-height: normal;
 }
 
 /* The poster's 42% scrim fades out above the title baseline; this band keeps

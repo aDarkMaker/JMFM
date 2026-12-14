@@ -64,8 +64,9 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-sm);
-  background: var(--scrim-chrome);
-  color: var(--ink-primary);
+  border: 1px solid var(--cover-action-edge);
+  background: var(--cover-action-bg);
+  color: var(--cover-action-ink);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   transition:
@@ -145,8 +146,9 @@
   line-height: 1;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--ink-on-cover);
-  background: var(--scrim-chrome);
+  color: var(--cover-action-ink);
+  background: var(--cover-action-bg);
+  border: 1px solid var(--cover-action-edge);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
   overflow: hidden;

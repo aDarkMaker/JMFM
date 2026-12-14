@@ -13,6 +13,7 @@ export interface ChipProps {
   onRemove?: () => void;
   className?: string;
   style?: CSSProperties;
+  title?: string;
   onClick?: () => void;
 }
 
@@ -24,6 +25,7 @@ export function Chip({
   onRemove,
   className,
   style,
+  title,
   onClick,
 }: ChipProps) {
   const cls = [styles.chip, styles[size], active ? styles.active : '', className ?? '']
@@ -51,7 +53,7 @@ export function Chip({
 
   if (!onClick) {
     return (
-      <span className={cls} style={style}>
+      <span className={cls} style={style} title={title}>
         {content}
       </span>
     );
@@ -62,6 +64,7 @@ export function Chip({
       type="button"
       className={cls}
       style={style}
+      title={title}
       disabled={disabled}
       aria-pressed={active}
       onClick={onClick}

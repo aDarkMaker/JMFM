@@ -28,6 +28,7 @@ export function HomeHero({album, onPress}: HomeHeroProps) {
   return (
     <button type="button" className={styles.card} onClick={() => onPress(album)}>
       <Poster
+        className={styles.poster}
         coverPath={album.coverUrl}
         title={album.name}
         tintIndex={album.albumId}

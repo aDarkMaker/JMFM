@@ -25,4 +25,16 @@ describe('parseNotes', () => {
       {kind: 'bullet', text: '构建'},
     ]);
   });
+
+  it('drops JMFM version banner headings', () => {
+    expect(parseNotes('## JMFM 3.10.0\n- 切页零重载')).toEqual([
+      {kind: 'bullet', text: '切页零重载'},
+    ]);
+  });
+
+  it('drops trailing download-and-install CTAs', () => {
+    expect(parseNotes('- 切页零重载\n\n下载 **JMFM.apk** 安装。')).toEqual([
+      {kind: 'bullet', text: '切页零重载'},
+    ]);
+  });
 });

@@ -4,7 +4,7 @@ import styles from './confirmDialog.module.css';
 
 export interface ConfirmDialogProps {
   open: boolean;
-  title: string;
+  title: ReactNode;
   message: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string | null;
@@ -76,7 +76,8 @@ export function ConfirmDialog({
         </h2>
         <div className={[styles.message, messageEllipsis ? styles.ellipsis : ''].filter(Boolean).join(' ')}>
           {message}
-        </div>        <div className={styles.actions}>
+        </div>
+        <div className={styles.actions}>
           {cancelLabel != null ? (
             <button
               type="button"

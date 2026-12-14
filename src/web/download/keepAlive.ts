@@ -7,8 +7,6 @@ interface KeepAlivePlugin {
   start(opts: {title?: string; text?: string; progress?: number}): Promise<void>;
   update(opts: {title?: string; text?: string; progress?: number}): Promise<void>;
   stop(): Promise<void>;
-  isIgnoringBatteryOptimizations(): Promise<{ignoring: boolean}>;
-  requestIgnoreBatteryOptimizations(): Promise<void>;
 }
 
 const plugin = registerPlugin<KeepAlivePlugin>('DownloadKeepAlive');
@@ -22,22 +20,6 @@ let inflight: Promise<void> | null = null;
 
 function onAndroid(): boolean {
   return Capacitor.getPlatform() === 'android';
-}
-
-/** Battery-optimization exemption entry point for the settings screen. */
-export async function isIgnoringBatteryOptimizations(): Promise<boolean> {
-  if (!onAndroid()) return true;
-  try {
-    const {ignoring} = await plugin.isIgnoringBatteryOptimizations();
-    return ignoring;
-  } catch {
-    return true;
-  }
-}
-
-export async function requestIgnoreBatteryOptimizations(): Promise<void> {
-  if (!onAndroid()) return;
-  await plugin.requestIgnoreBatteryOptimizations().catch(() => undefined);
 }
 
 function notifyLabel(done: number, total: number): string {

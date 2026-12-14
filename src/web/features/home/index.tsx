@@ -245,11 +245,6 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
     [pushDetail]
   );
 
-  const subtitle =
-    favTags.length > 0
-      ? t('home.favSubtitle', {tags: favTags.join(' / ')})
-      : t('home.dailySubtitle');
-
   // One identity per rendered state: the swap wrapper only replays its entry
   // fade when the state class changes, never on a same-state re-render (a
   // progress tick must not re-animate the grid).
@@ -273,7 +268,6 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
       <SectionHeader
         index="02"
         title={t('home.today')}
-        subtitle={subtitle}
         actionLabel={t('home.refresh')}
         actionIcon="refresh"
         actionLoading={loading && albums.length > 0}
@@ -335,7 +329,6 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
           <SectionHeader
             index="04"
             title={t('home.hotRank')}
-            subtitle={t('home.weekHot')}
             actionLabel={t('home.more')}
             actionIcon="chevron-right"
             onAction={() => pushDiscover({order: SORT.WEEK_HOT})}
