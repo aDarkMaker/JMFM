@@ -6,6 +6,7 @@ export const STORAGE_KEYS = {
   tagCachePrefix: 'jmf.tags.',
   recentSearches: 'jmf.search.recent',
   history: 'jmf.history',
+  downloadTasks: 'jmf.download.tasks',
   updateRelease: 'jmf.update.release',
 } as const;
 

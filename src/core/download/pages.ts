@@ -102,12 +102,22 @@ export async function findExisting(
 /** Collects every page item of an album across all episodes, in order. */
 export async function collectAlbumPages(
   source: ContentSource,
-  albumId: number
+  albumId: number,
+  controller?: DownloadController
 ): Promise<{album: AlbumDetail; items: ImageItem[]}> {
   const album = await source.getAlbum(albumId);
+  if (controller?.paused) {
+    throw new CanceledError();
+  }
   const items: ImageItem[] = [];
   for (const ep of album.episodes) {
+    if (controller?.paused) {
+      throw new CanceledError();
+    }
     const photo = await source.getPhoto(ep.photoId);
+    if (controller?.paused) {
+      throw new CanceledError();
+    }
     if (!photo.scrambleId && album.scrambleId) {
       photo.scrambleId = album.scrambleId;
     }
@@ -132,8 +142,24 @@ async function writePageFile(
   data: Uint8Array | string
 ): Promise<void> {
   const tmp = `${path}.tmp`;
-  await fs.writeFile(tmp, data);
-  await fs.rename(tmp, path);
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await fs.writeFile(tmp, data);
+      await fs.rename(tmp, path);
+      // A write that produced nothing usable must not be reported (or kept) as a page.
+      const written = await fs.size(path).catch(() => -1);
+      if (written >= MIN_FILE_BYTES) {
+        return;
+      }
+      lastError = new Error(`truncated page write: ${path} (${written} bytes)`);
+      await fs.unlink(path).catch(() => undefined);
+    } catch (e) {
+      lastError = e instanceof Error ? e : new Error(String(e));
+      await fs.unlink(tmp).catch(() => undefined);
+    }
+  }
+  throw lastError ?? new Error(`page write failed: ${path}`);
 }
 
 export async function downloadPages(

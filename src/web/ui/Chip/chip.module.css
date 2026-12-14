@@ -3,19 +3,29 @@
   align-items: center;
   gap: var(--space-1);
   flex-shrink: 0;
-  border-radius: var(--radius-pill);
-  background: var(--surface-raised);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: var(--surface-sunken);
   color: var(--ink-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
   font-weight: 500;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   white-space: nowrap;
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
 button.chip:active:not(:disabled) {
-  transform: scale(0.95);
+  border-color: var(--accent-primary);
+}
+
+button.chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 button.chip:disabled {
@@ -24,25 +34,27 @@ button.chip:disabled {
 }
 
 .sm {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--text-xs);
-  background: var(--surface-sunken);
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-label);
 }
 
 .md {
-  padding: var(--space-2) var(--space-4);
-  font-size: var(--text-sm);
+  min-height: var(--control-sm);
+  padding: 0 var(--space-3);
+  font-size: var(--text-label-lg);
 }
 
 .active {
   background: var(--accent-primary);
-  color: var(--ink-inverse);
+  border-color: var(--accent-primary);
+  color: var(--accent-contrast);
 }
 
 .sm.active {
   background: var(--accent-primary-soft);
-  color: var(--accent-primary);
-  font-weight: 600;
+  border-color: var(--accent-primary);
+  color: var(--accent-text);
 }
 
 .label {
@@ -55,9 +67,9 @@ button.chip:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
   line-height: 1;
   opacity: 0.7;

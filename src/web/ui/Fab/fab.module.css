@@ -6,16 +6,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
+  width: 52px;
+  height: 52px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent-primary);
   background: var(--accent-primary);
-  color: var(--ink-inverse);
-  font-size: 26px;
-  box-shadow: var(--shadow-2);
+  color: var(--accent-contrast);
+  font-size: 24px;
   transition:
-    transform var(--dur-fast) var(--ease-out),
-    opacity var(--dur-fast) var(--ease-out);
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.fab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 .aboveTabbar {
@@ -23,5 +29,6 @@
 }
 
 .fab:active {
-  transform: scale(0.94);
+  background: var(--accent-primary-strong);
+  transform: scale(0.96);
 }

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import styles from './poster.module.css';
 import {useCoverSrc} from '@/web/hooks/useCoverSrc';
 import {hasJapanese} from '@/web/hooks/useJapaneseFont';
@@ -7,6 +7,8 @@ export interface PosterProps {
   coverPath?: string;
   /** Local album directory used to resolve relative cover paths. */
   albumDir?: string;
+  /** Remote CDN URL tried when the local cover is absent or fails to decode. */
+  fallbackSrc?: string;
   title: string;
   /** Stable per-album tint when the cover is missing or still loading. */
   tintIndex?: number;
@@ -27,6 +29,7 @@ const TINTS = 6;
 export function Poster({
   coverPath,
   albumDir,
+  fallbackSrc,
   title,
   tintIndex,
   fallbackChars = 4,
@@ -35,18 +38,18 @@ export function Poster({
   scrim,
   children,
 }: PosterProps) {
-  const [src, retryCover] = useCoverSrc(coverPath, albumDir);
+  const [src, escalate] = useCoverSrc(coverPath, albumDir, fallbackSrc);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const retried = useRef(false);
 
+  // Only a different album resets the state: a `src` swap (cached blob
+  // replacing the raw URL) must keep the already-painted image visible.
   useEffect(() => {
     setFailed(false);
     setLoaded(false);
     setNonce(0);
-    retried.current = false;
-  }, [coverPath, title, src]);
+  }, [coverPath]);
 
   const tint = `var(--cover-tint-${(((tintIndex ?? 0) % TINTS) + TINTS) % TINTS + 1})`;
   const showImg = src !== null && !failed;
@@ -61,12 +64,14 @@ export function Poster({
       {showImg ? (
         <img
           // Bumping the key remounts the element so a failed URL is refetched.
-          key={`${src}#${nonce}`}
+          // A plain src swap must NOT remount: the cached blob would flash.
+          key={nonce}
           className={[styles.image, loaded ? styles.imageLoaded : ''].filter(Boolean).join(' ')}
           src={src ?? undefined}
           alt=""
           decoding="async"
-          loading="lazy"
+          fetchPriority="low"
+          data-cover={coverPath ?? ''}
           ref={(el) => {
             // Preload can finish before mount; cached imgs skip onLoad and stay at opacity 0.
             if (!el || loaded || failed) return;
@@ -76,9 +81,10 @@ export function Poster({
           }}
           onLoad={() => setLoaded(true)}
           onError={() => {
-            if (!retried.current) {
-              retried.current = true;
-              retryCover();
+            // One broken source must not poison the chain: try the next
+            // candidate before giving up on the glyph.
+            if (escalate()) {
+              setLoaded(false);
               setNonce((n) => n + 1);
               return;
             }

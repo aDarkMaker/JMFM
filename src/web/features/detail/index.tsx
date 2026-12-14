@@ -18,6 +18,7 @@ import type {ReaderTarget} from '@/web/reader/types';
 import {DetailHero, DetailActions} from './DetailHero';
 import {DetailTags, DetailDesc} from './DetailMeta';
 import {DetailChapters, DetailRelated} from './DetailSections';
+import {loadOnlineDocMeta, prefetchOnlinePages} from '@/web/reader/online-doc';
 import styles from './detail.module.css';
 
 export function AlbumDetailScreen({
@@ -78,6 +79,11 @@ export function AlbumDetailScreen({
         ? detail.episodes.find((e) => e.sort === chapterSort)
         : undefined) ?? detail.episodes[0];
     if (!ep) return;
+    // Warm the first screen of the chapter before the reader mounts; the fetch
+    // overlaps the open animation instead of stalling inside it.
+    void loadOnlineDocMeta(detail.albumId, ep.photoId, detail.scrambleId)
+      .then((meta) => prefetchOnlinePages(meta, (startPage ?? 1) - 1, 3))
+      .catch(() => undefined);
     onOpenReader({
       filePath: `online://${detail.albumId}/${ep.photoId}`,
       title: detail.name,
@@ -140,7 +146,7 @@ export function AlbumDetailScreen({
       />
       {error && !detail ? (
         <div className="nav-scroll">
-          <div className="app-empty">
+          <div className={`app-empty ${styles.swap}`}>
             <EmptyState icon="cloud-off" title={t('detail.loadFailed')} hint={error} />
             <Button className={styles.retry} onClick={() => void load(albumId, true)}>
               {t('common.retry')}
@@ -152,7 +158,7 @@ export function AlbumDetailScreen({
           <AlbumDetailSkeleton />
         </div>
       ) : (
-        <div className={`nav-scroll ${styles.scroll}`}>
+        <div className={`nav-scroll ${styles.swap} ${styles.scroll}`}>
           <DetailHero detail={detail} />
           <DetailActions
             local={Boolean(libraryItem?.pagesDir)}

@@ -1,51 +1,74 @@
+/** Resolves a cover path to a displayable <img src>: local file first, remote fallback second. */
 import {useCallback, useEffect, useState} from 'react';
-import {invalidateCoverSrc, peekCoverSrc, resolveCoverSrc} from '@/web/library/coverCache';
+import {coverSrcChain, invalidateCoverSrc, peekCoverSrc, resolveCoverSrc} from '@/web/library/coverCache';
 
-const MAX_RETRY = 1;
+interface LocalState {
+  path?: string;
+  src: string | null;
+  /** False while an async local resolve is still in flight. */
+  settled: boolean;
+}
+
+function initialState(coverPath?: string): LocalState {
+  if (!coverPath) return {path: undefined, src: null, settled: true};
+  const peeked = peekCoverSrc(coverPath);
+  return {path: coverPath, src: peeked, settled: peeked != null};
+}
 
 /**
- * Resolves a local or remote cover path into an <img>-usable src. `retry`
- * drops the cached URI and re-resolves once, so a cover that failed while the
- * SAF grant was stale can recover without remounting the card.
+ * `escalate` advances to the next candidate after an <img> error; a false
+ * return means every source failed and the caller must show the glyph.
  */
 export function useCoverSrc(
   coverPath?: string,
-  albumDir?: string
-): [src: string | null, retry: () => void] {
-  const [src, setSrc] = useState<string | null>(() => (coverPath ? peekCoverSrc(coverPath) : null));
-  const [retried, setRetried] = useState<{path?: string; count: number}>({path: coverPath, count: 0});
-  const attempt = retried.path === coverPath ? retried.count : 0;
+  albumDir?: string,
+  fallbackSrc?: string
+): [src: string | null, escalate: () => boolean] {
+  const [local, setLocal] = useState<LocalState>(() => initialState(coverPath));
+  const [advance, setAdvance] = useState<{path?: string; index: number}>(
+    () => ({path: coverPath, index: 0})
+  );
+  // A stale SAF URI is cached, so the probe must run again after an error.
+  const [reprobe, setReprobe] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    if (!coverPath) {
-      setSrc(null);
+    setAdvance({path: coverPath, index: 0});
+    const peeked = coverPath ? peekCoverSrc(coverPath) : null;
+    setLocal({path: coverPath, src: peeked, settled: coverPath ? peeked != null : true});
+    if (!coverPath || peeked) return;
+    if (/^https?:/.test(coverPath)) {
+      setLocal({path: coverPath, src: coverPath, settled: true});
       return;
     }
-
-    const cached = peekCoverSrc(coverPath);
-    if (cached) {
-      setSrc(cached);
-      return;
-    }
-
-    setSrc(null);
     void resolveCoverSrc(coverPath, albumDir).then((next) => {
-      if (alive) {
-        setSrc(next);
-      }
+      if (alive) setLocal({path: coverPath, src: next, settled: true});
     });
-
     return () => {
       alive = false;
     };
-  }, [coverPath, albumDir, attempt]);
+  }, [coverPath, albumDir, reprobe]);
 
-  const retry = useCallback(() => {
-    if (!coverPath || attempt >= MAX_RETRY) return;
-    invalidateCoverSrc(coverPath);
-    setRetried({path: coverPath, count: attempt + 1});
-  }, [coverPath, attempt]);
+  // A resolve that lands after render must not be judged by the previous path.
+  const current = local.path === coverPath ? local : initialState(coverPath);
+  const candidates = coverSrcChain(current.src, current.settled, fallbackSrc);
 
-  return [src, retry];
+  const index = advance.path === coverPath ? advance.index : 0;
+  const src = candidates[index] ?? null;
+
+  const escalate = useCallback(() => {
+    if (!coverPath) return false;
+    // A stale SAF URI is cached, so re-probe the local file once before
+    // falling through: the file may exist behind a rotated grant.
+    if (index === 0 && current.src && reprobe === 0) {
+      invalidateCoverSrc(coverPath);
+      setReprobe(1);
+      return true;
+    }
+    if (index + 1 >= candidates.length) return false;
+    setAdvance({path: coverPath, index: index + 1});
+    return true;
+  }, [candidates.length, coverPath, current.src, index, reprobe]);
+
+  return [src, escalate];
 }

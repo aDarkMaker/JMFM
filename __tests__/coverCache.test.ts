@@ -37,7 +37,9 @@ mock.module('@capacitor/filesystem', () => ({
   },
 }));
 
-const {clearCoverCache, resolveCoverSrc} = await import('@/web/library/coverCache');
+const {clearCoverCache, coverSrcChain, resolveCoverSrc, peekCoverSrc} = await import(
+  '@/web/library/coverCache'
+);
 
 beforeEach(() => {
   clearCoverCache();
@@ -107,5 +109,44 @@ describe('resolveCoverSrc with remote paths', () => {
     const src = await resolveCoverSrc('https://cdn.example/cover.jpg');
 
     expect(src).toBe('https://cdn.example/cover.jpg');
+  });
+});
+
+describe('coverSrcChain', () => {
+  test('falls through to the remote URL when the local cover is missing', () => {
+    // The reported defect: a gone local file left the poster on the glyph.
+    expect(coverSrcChain(null, true, 'https://cdn.example/a.jpg')).toEqual([
+      'https://cdn.example/a.jpg',
+    ]);
+  });
+
+  test('prefers the local file and keeps the remote as the next candidate', () => {
+    expect(coverSrcChain('file:///docs/a.jpg', true, 'https://cdn.example/a.jpg')).toEqual([
+      'file:///docs/a.jpg',
+      'https://cdn.example/a.jpg',
+    ]);
+  });
+
+  test('renders nothing while the local probe is still in flight', () => {
+    expect(coverSrcChain(null, false, 'https://cdn.example/a.jpg')).toEqual([]);
+  });
+
+  test('keeps an already-peeked local src during the probe', () => {
+    expect(coverSrcChain('file:///docs/a.jpg', false, 'https://cdn.example/a.jpg')).toEqual([
+      'file:///docs/a.jpg',
+    ]);
+  });
+
+  test('returns an empty chain when every source is gone', () => {
+    expect(coverSrcChain(null, true, undefined)).toEqual([]);
+  });
+});
+
+describe('peekCoverSrc', () => {
+  test('never blanks a remote cover before the blob is warm', () => {
+    // A null here would flash the tint fallback on every tab switch.
+    expect(peekCoverSrc('https://cdn.example/cover.jpg')).toBe(
+      'https://cdn.example/cover.jpg'
+    );
   });
 });

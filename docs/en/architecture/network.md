@@ -108,6 +108,15 @@ A cold start that fires `/categories`, `/categories/filter`, and a fan-out of `/
 
 `__tests__/feed.test.ts` covers chip dedupe and page merging; network counts need a manual cold-start check in the Network panel as described in `docs/en/development/verify.md`.
 
+## dev:web CORS proxy
+
+The source API/CDN send no `Access-Control-Allow-Origin`, so a browser on `dev:web` is blocked at preflight and only ever shows empty states. The local dev server therefore exposes a same-origin forwarder:
+
+- `scripts/dev-web.ts` registers `'/__proxy'`: it reads the absolute URL from `?u=`, `fetch`es it server-side and mirrors status, body and non-hop response headers. Forwarding **drops** `host`, `origin`, `referer`, `connection`, `content-length`, `accept-encoding` and `sec-fetch-*`, while keeping every other request header (including the `Token` / `Tokenparam` auth headers and upstream `Accept`).
+- Hosts are allowlisted by `isAllowedProxyHost` in `src/core/net/dev-proxy.ts`: `domains.api / cdn / html / fallbackCdn` from `app-config.json` plus their subdomains, and the domain-discovery bucket `*.bytepluses.com`. Anything else gets 403; non-http(s) schemes get 400.
+- `src/core/net/fetch-once.ts` and cover fetching both go through `applyDevProxy(url)`, which rewrites to `/__proxy?u=…` only when `location.protocol === 'http:'` and the port is `3000/3001`. Capacitor (`https://localhost`) and `file:` builds never trigger it, so production pays nothing.
+- Images still load via `<img src>` (not subject to CORS); only `fetch`-style requests take the proxy.
+
 ## In-app updates
 
 - Download `version.json` and `JMFM.apk` by GitHub Release tag

@@ -1,5 +1,6 @@
+/** Fullscreen image preview with a fade-out before unmount. */
 import {t} from '@/web/i18n';
-import {useEffect} from 'react';
+import {useEffect, useState} from 'react';
 import styles from './imagePreview.module.css';
 import {IconButton} from '@/web/ui/IconButton';
 import {Icon} from '@/web/shared/Icon';
@@ -11,7 +12,26 @@ export interface ImagePreviewProps {
   onClose: () => void;
 }
 
+/** Matches `.closing`; longer would leave an invisible blocking overlay. */
+const CLOSE_MS = 140;
+
 export function ImagePreview({open, src, alt = t('common.imagePreview'), onClose}: ImagePreviewProps) {
+  const [closing, setClosing] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  // `open` flips to false while the node is still mounted; catching it during
+  // render keeps the overlay alive for its exit instead of cutting to the page.
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setClosing(!open);
+  }
+
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => setClosing(false), CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -21,10 +41,17 @@ export function ImagePreview({open, src, alt = t('common.imagePreview'), onClose
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
-  if (!open || !src) return null;
+  const visible = open || closing;
+  if (!visible || !src) return null;
 
   return (
-    <div className={styles.overlay} role="dialog" aria-modal="true" aria-label={alt} onClick={onClose}>
+    <div
+      className={[styles.overlay, closing ? styles.closing : ''].filter(Boolean).join(' ')}
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt}
+      onClick={closing ? undefined : onClose}
+    >
       <div className={styles.close}>
         <IconButton label={t('common.close')} variant="soft" onClick={onClose}>
           <Icon name="close" size={22} />

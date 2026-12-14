@@ -6,14 +6,21 @@ export interface SpinnerProps {
   label?: string;
 }
 
+/** Forge Ember Pulse Loader — bar height follows `size`. */
 export function Spinner({size = 20, className, label}: SpinnerProps) {
   return (
     <span
       className={[styles.spinner, className ?? ''].filter(Boolean).join(' ')}
-      style={{width: size, height: size, borderWidth: Math.max(2, Math.round(size / 9))}}
+      style={{height: size, width: size}}
       role="progressbar"
       aria-label={label}
       aria-hidden={label ? undefined : true}
-    />
+    >
+      <span className={styles.bar} />
+      <span className={styles.bar} />
+      <span className={styles.bar} />
+      <span className={styles.bar} />
+      <span className={styles.bar} />
+    </span>
   );
 }

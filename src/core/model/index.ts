@@ -99,8 +99,15 @@ export function buildImageUrl(photo: PhotoDetail, fileName: string): string {
   return `${photo.cdnBaseUrl}${fileName}${query}`;
 }
 
-export function buildFallbackImageUrl(aid: number, index: number): string {
+/**
+ * Last-resort page name when `/chapter` ships no list: the source serves
+ * `<aid>/00001.jpg` style pages, so a 5-digit sequence is the only guess left.
+ */
+export function buildFallbackImageUrl(aid: number, index: number, cdnBaseUrl?: string): string {
   const padded = String(index).padStart(5, '0');
+  if (cdnBaseUrl) {
+    return `${cdnBaseUrl}${padded}.jpg`;
+  }
   return `https://${FALLBACK_CDN}/media/photos/${aid}/${padded}.jpg`;
 }
 
@@ -126,4 +133,24 @@ export function createImageItem(photo: PhotoDetail, fileName: string, index: num
     suffix,
     index,
   };
+}
+
+/** Synthesised page list used when `/chapter` omits or empties `images`. */
+export function synthImageItems(photo: PhotoDetail): ImageItem[] {
+  const total = photo.totalPics;
+  if (!Number.isFinite(total) || total <= 0) {
+    return [];
+  }
+  return Array.from({length: total}, (_, i) => {
+    const index = i + 1;
+    const fileName = String(index).padStart(5, '0');
+    return {
+      aid: photo.photoId,
+      scrambleId: photo.scrambleId,
+      url: buildFallbackImageUrl(photo.photoId, index, photo.cdnBaseUrl),
+      fileName,
+      suffix: 'jpg',
+      index: i,
+    };
+  });
 }

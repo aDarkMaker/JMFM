@@ -67,15 +67,23 @@ flowchart LR
 
 - **Home**：分区自上而下为 顶栏（品牌 + 搜索）→ Hero（本周焦点）→ 继续阅读 → 今日推荐网格 → 人气榜 Top8 → 最近更新（相对时间）→ 分类 chips。全部数据派生自现有 store，无新增接口：Hero 取推荐池 `likesCount` 最高者；人气榜用 `useBrowseStore.hot`；最近更新由 `useDailyStore.albums` 按 `updateAt` 倒序。推荐本身仍走 `buildRecommendations`（白名单 → 偏爱标签 → 时间梯度补齐 6 本），按日缓存，支持 dismiss / 刷新。
 - **Library**：展示已下载漫画，支持搜索与四分类筛选（全部/收藏/已下载/常看），支持收藏、删除、打开阅读；删除使用 `ConfirmDialog`。搜索框为 `shared/SearchBar`（capsule），与下载页 ID 输入框同构，顶部间距 `--space-3`。
-- **Tasks**：展示下载队列与实时进度，支持暂停/继续/删除；多本经 `queue.ts` 串行；完成 3s 后 Web Animations 高度折叠离场；卡片为标题左对齐 + 状态徽章（无对号图标）。顶部 ID 输入框为 `ui/Input` capsule 变体，与资源页搜索框共享同一度量。
-- **Reader**：图片直读（`image-reader.tsx` + `image-loader.ts`）：纵向窗口 ±1/+3，横向三页轨道。`ReaderScreen` 由 `App` 用 `React.lazy` 懒加载。
-- **Settings**：主题、阅读方式、下载路径（支持 SAF 目录授权）、启用代理；分组为显示 / 下载 / 网络 / 内容过滤 / 通用，全部用 `ui/ListGroup` 卡片承载；「通用 → 修复文件」扫描并补齐缺失页面与封面，扫描进度条与入队提示常驻（跨 Tab 不中断）；「检查更新」下载进度由 `useUpdateStore` 承载，切页后回设置页仍可见。
+- **Tasks**：任务按状态分组渲染——「进行中」「已暂停 / 失败」「已完成」（末组默认折叠）。每张卡是「48px 封面 + 标题 + 状态胶囊 + 百分比 + 进度条 + `n/m 页 · c/t 章 · 速度/剩余`」；主按钮随状态在暂停 / 继续 / 重试之间切换，详情、复制 ID、删除收进「更多」`ui/Sheet`。速度用 `updateProgress` 时间戳的 EMA（0.35 权重，4s 无更新即归零），避免每页重算导致读数抖动。并发本数由 `autoDownloadBudget()` 按设备档位驱动 `queue.ts`；「全部继续」调用 `resumeAllTasks()` 真正重新入队，「全部暂停」同时清空待跑队列并撤下前台服务通知；完成 3s 后 Web Animations 高度折叠离场。任务列表持久化到 `jmf.download.tasks`（`STORAGE_VERSION` 信封），启动时 `running/pending` 一律降级为 `paused`。
+- **Reader**：图片直读（`image-reader.tsx` + `image-loader.ts`）：纵向窗口 ±1/+3，横向三页轨道；`is-ready` 置位走 `requestAnimationFrame` 合批，一次滚动落进多页时不与布局交替。`ReaderScreen` 由 `App` 用 `React.lazy` 懒加载。
+- **Settings**：六组 `ui/ListGroup`（01 显示 / 02 下载 / 03 网络 / 04 后台任务 / 05 内容过滤 / 06 通用），顶部粘性组索引条用 `ui/Chip` 锚点滚动，组 id 由 `ListGroup` 的 `id` 提供。「04 后台任务」承载后台下载开关与电池优化豁免入口；「06 通用」的「修复文件」扫描并补齐缺失页面与封面，扫描进度条与入队提示常驻（跨 Tab 不中断）；「检查更新」下载进度由 `useUpdateStore` 承载，切页后回设置页仍可见。
+
+## Tab 保活
+
+- 四个 Tab 一旦访问过就不再卸载（`useTabKeepAlive`）；首次进入前用 `requestIdleCallback` 预挂载，把挂载成本移出切换动画。
+- 未激活的 pane 用 `hidden` + `inert` + `visibility:hidden` 保留在渲染树里，**不用 `display:none`**：后者会让 WebView 丢弃已解码的封面位图，再切回来就是满屏重解码 → 白闪。
+- 切换时只给**新激活**的 pane 打 `data-enter`（`.tab-pane[data-enter]` 播 `tab-pane-in`：上移 6px + 淡入），200ms 后移除，以便再次切回能重放。启动首帧不打标记，所以冷启动不播进场。
+- 进场是纯 `transform`/`opacity`，`.tab-pane` 仍是 `.app-content` 同一格、同一次布局；隐藏态与激活态都保持 `display:flex`，因此不触发布局，也就不存在「切回来抖动」。
+- 滚动位置按 pane 记录并在回到该 Tab 时恢复；恢复写在 `useLayoutEffect`（与清除 `hidden` 同一次 commit），所以恢复发生在 pane 可见之前，进场动画不会从 scrollTop 0 起跳。
 
 ## 封面预加载
 
 ```mermaid
 flowchart LR
-    app[App mount] --> sub[subscribe library]
+    app[App mount] --> sub[subscribe library/daily/browse]
     sub --> preload[preloadCovers]
     preload --> uri[resolveCoverSrc cache]
     uri --> decode[Image decode]
@@ -83,8 +91,9 @@ flowchart LR
     hook --> card[AlbumCard]
 ```
 
-- `src/web/library/coverCache.ts`：URI 缓存 + inflight 去重 + `preloadCovers`。
-- App 启动与库变更时预热前 8 张封面（其余懒加载）；入库后立即预热单本封面，切 Tab 不再因封面加载跳变。
+- `src/web/library/coverCache.ts`：本地 SAF/Documents URI 缓存 + inflight 去重 + `preloadCovers`。
+- 远程封面（`https://cdn.../media/albums/{id}_3x4.jpg`）直接交给 `<img>`：CDN 返回 `max-age: 1y`，浏览器 HTTP 缓存已足够；再包一层 blob 只会让首次加载多一次 fetch。
+- App 启动预热「库 / 今日推荐 / 热门」各前 8 张，切到资源页再补一次（命中缓存即零成本）；远程封面因此不走 `<img loading="lazy">`——保活面板里的图必须保持"热"。
 
 ## 资源修复
 
@@ -131,7 +140,7 @@ flowchart TD
 
 ## 样式体系
 
-`src/web/theme/index.css` 分两层：**primitive**（`--c-ink-*`、`--c-coral-*`、`--c-jade/amber/rose`、`--c-tint-*`）与 **semantic**（`--surface-*`、`--ink-*`、`--accent-*`、`--cover-*`、`--color-edge`、`--hairline`、`--scrim(-weak)`、`--radius-*`、`--shadow-1/2/3`、`--dur-*`、`--ease-*`）。
+`src/web/theme/index.css` 分两层：**primitive**（`--c-ink-*` 石墨阶、`--c-ember-*`、`--c-jade/amber/rose`、`--c-tint-*`）与 **semantic**（`--surface-*`、`--ink-*`、`--accent-*`、`--cover-*`、`--color-edge(-strong)`、`--hairline`、`--scrim(-weak)`、`--radius-*`、`--shadow-1/2/3`、`--grad-hairline`、`--dur-*`、`--ease-*`）。
 
 - **暗色优先**：`:root` 即暗色语义；`[data-theme='light']` 只重绑 primitive/alias，组件选择器不换。`src/data/settings.ts` 默认 `theme: 'dark'`。
 - 组件 CSS 只引用 semantic token，禁止裸 hex / `rgba()`；封面底色统一走 `--cover-tint-1..6`，渐变走 `--cover-scrim` / `--cover-scrim-full`。
@@ -139,15 +148,73 @@ flowchart TD
 - 全局 CSS 只剩 `styles/fonts.css`（`@font-face`）与 `styles/shell.css`；后者只允许 JS 触达的契约类：`.app`、`.app-content`、`.app-screen`、`.app-tabbar`、`.app-empty(-fixed)`、`.sticky-chrome`、`.tab-pane(-inner)`、`.tab-item`、`.tab-icon`、`.tab-label`、`.nav-layer`、`.nav-screen`、`.nav-scroll`、`.chrome-hidden`、`.is-pulling`、`.is-search-locked`、`.keyboard-open`、`.is-active`、`.is-covered`、`.is-closing`、`.is-search`、`.is-switching`、`.nav-open`，由 `scripts/check-ui.ts` 校验。
 - `--ease-emphasized` 与 `--dur-*` 统一 nav / tab / 卡片过渡；`prefers-reduced-motion` 会把 `--dur-*` 压到 1ms。
 
+### 动效语言
+
+一条原则：**位移只走 `transform`，明暗只走 `opacity`/颜色**。不 animate `width`/`height`/`top`/`left`（进度条宽度与 Segmented 指示器宽度是仅有的例外，二者都是绝对定位的单盒，不触发布局）。所有时长/缓动只取 token，`prefers-reduced-motion` 在 `theme/index.css` 把全部 `--dur-*` 压到 `1ms`，新动画自动继承。
+
+| 交互 | 动效 | token |
+| --- | --- | --- |
+| Tab 切换（pane 进场） | 上移 6px + 淡入；`data-enter` 只出现在刚激活的 pane 上，首次启动不放 | `--dur-base` / `--ease-out` |
+| 屏内内容互换（骨架→内容、空→网格、错误→内容、筛选切换） | 上移 4px + 淡入；以状态名作 key 重挂载以重放 | `--dur-quick` / `--ease-out` |
+| 导航 push/pop（detail / discover / search） | 右侧整屏滑入 / 滑出，按 entry 复用同一 `is-closing` 退出 | `--dur-slow`（进）· `--dur-snappy`（出）/ `--ease-emphasized` |
+| Segmented 选中指示器 | 单个指示盒 `translate3d` 平移；首帧不滑入 | `--dur-pop` / `--ease-emphasized` |
+| Switch 滑块 | 纯 `transform` 位移 + 底色 | `--dur-base` / `--ease-emphasized` |
+| Checkbox 勾 / Radio 点 | `scale(0.4)→1` + 淡入 | `--dur-fast` / `--ease-out` |
+| Button / IconButton / Fab / ListTile 按下 | 描边+底色切换，配合 1px 下沉（Button）、`scale(.94)`（IconButton）、`scale(.96)`（Fab）；不做整块位移 | `--dur-fast` / `--ease-out` |
+| 任务状态胶囊 / 主行动按钮 | 以 status 作 key 重挂载后淡入，文字不原地跳变 | `--dur-base`·`--dur-quick` / `--ease-out` |
+| Sheet / Dialog / Toast / Tooltip | 遮罩淡入，卡片滑入或居中放大 | `--dur-fast`（遮罩）·`--dur-base`（卡片）/ `--ease-emphasized` |
+| 阅读器开合 | 淡入 / 淡出，关闭走 `--dur-pop` | `--dur-slow`·`--dur-pop` / `--ease-out` |
+| 封面解码完成 / 列表行 / 任务卡进场 | 纯淡入 | `--dur-cover`·`--dur-snappy` / `--ease-out` |
+
+不放动效的地方（刻意的）：
+
+- **Tab 按钮本身**不加 scale/位移——用户明确要求扁平，变化由 pane 承载。
+- **网格不做逐卡 stagger**：一屏十几张卡依次亮起会拖慢感知加载，且与 `content-visibility: auto` 的离屏卡片冲突。
+- **下拉刷新路径零动画**：`--pull-y` 直接跟手，插值会变成橡皮筋之上的二次阻尼。
+- **滚动路径不做 `box-shadow`/`filter` 过渡**：阴影重绘代价高，滚动中每帧必掉。
+- **图片 `cover-in` 只做 opacity**：封面解码后放大在长列表里会让滚动中的行持续重绘。
+
+
+### Forge 设计语言
+
+UI 参考 [Uiverse Forge UI Kit](https://uiverse.io/ui-kits/forge) 的工业暗色语言，重写全部令牌与基础件外观。原则只有五条：**石墨底、ember 点火、硬描边、直角、等宽标签**。
+
+| 维度 | 规则 |
+| --- | --- |
+| 画布 | `--c-ink-850 #0b0b0c` 画布、`--c-ink-800 #1b1b1e` 卡片、`--c-ink-550 #2f2f34` 强描边 |
+| 强调 | `--c-ember-500 #f65a1a` 只出现在强调与激活态；`--c-ember-halo rgba(246,90,26,.24)` 作焦点环填充 |
+| 圆角 | `--radius-sm 2px`（勾选框/小徽章）、`--radius-md 4px`（按钮/输入/卡片）、`--radius-lg 6px`（浮层）；`--radius-pill` 仅留头像与红点 |
+| 描边 | 1px `--color-edge`；不靠柔投影分层，`--shadow-1/2/3` 改为 `inset 0 1px 0 rgba(255,255,255,.03)` + 极轻投影 |
+| 标签 | `--font-label`（等宽） + `--text-label 11px` + `--tracking-label .12em` + uppercase，用于分区标题、组件 meta、状态胶囊 |
+| 编号 | `01`/`02` 作为版式索引：`Card` 的 spec 顶栏、`SectionHeader.index`、`ListGroup.index`、首页 hero 条 |
+| 焦点 | `--focus-ring: 0 0 0 2px var(--c-ember-halo)`；按下态只换描边/底色，不再 `scale()` |
+| 对比度 | ember 本体在浅色画布只有 3.0:1，故拆出 `--accent-text`（浅色 `#b83c0a`）专供 ember 文字；ember 实底上的字一律 `--accent-contrast`（暗 ink，5.6:1），不随主题翻白；封面上的角标/标签用 `--scrim-chrome` + `--ink-on-cover`，不用 35% 的 `--scrim-weak` |
+| 触控 | 封面角标可见 32px、勾选框 18px，均用 `::after` 外扩到 44px 命中区，视觉尺寸不变 |
+
+**8 个原型 → 组件映射**
+
+| 原型 | 落地 |
+| --- | --- |
+| Forge Primary Action Button | `ui/Button`：40px 高、大写、`primary` ember 实底 / `secondary` 透明 + 描边 / `danger` 描边 ember-red |
+| Pipeline Input Field | `ui/Input` + `ui/Select`：slate 底 + 1px 描边，focus 转 ember 描边 + halo |
+| Ember Checkbox | `ui/Checkbox`：18px、2px 角、`clip-path` 勾；`ui/Radio` 同步方角指示 |
+| Auto-Build Toggle | `ui/Switch`：40×22 胶囊、开态 ember 底 + ink 圆点 |
+| Spec Panel Card | `ui/Card`：可选 `index` / `title` / `status`，顶栏 hairline 分隔 + 编号方块 |
+| Console Tab Row | `ui/Tabs`（`underline`）+ `ui/Segmented` + 底部 tabbar：等宽大写 + 2px ember 下划线 |
+| Ember Pulse Loader | `ui/Spinner`：5 根竖条错峰脉冲，`prefers-reduced-motion` 静止 |
+| Mono Pagination | 22–28px 方角标签（`ui/Chip` / `ui/Badge`），激活 ember 实底 |
+
+浅色主题是同名 token 的第二套取值（画布 `#f7f6f4`、卡片 `#ffffff`、描边 `#e2e0dc`），ember 强调不变，组件选择器零改动。
+
 ### 组件库 `src/web/ui/`
 
 33 个基础件，每目录 `index.tsx` + 同名 `.module.css`，统一从 `src/web/ui/index.ts` 导出，组件不读 store、尺寸走 `--control-*`。
 
 | 分组 | 组件 |
 | --- | --- |
-| 操作 | `Button`（primary / secondary / ghost / danger × sm / md / lg）、`IconButton`（`label` 必填）、`Fab` |
+| 操作 | `Button`（primary / secondary / ghost / danger × sm / md / lg）、`IconButton`（`label` 必填）、`Fab`（方角 52px） |
 | 输入 | `Input`（default / capsule / flat / borderless）、`Switch`、`Checkbox`、`RadioGroup`、`Slider`、`Select`、`DatePicker` |
-| 展示 | `Card`、`ListGroup`、`ListTile`（card / plain）、`SectionHeader`、`Chip` + `ChipRow`、`Segmented`、`Tabs` + `AnimatedTabs`、`Badge` + `RedDot`、`Avatar`、`Divider`、`Spinner`、`ProgressBar`、`Skeleton` + `SkeletonText`、`EmptyState`、`AutoWidthText`、`ReadMoreText` |
+| 展示 | `Card`（可带 spec 顶栏 `index`/`title`/`status`）、`ListGroup`（可带 `index`）、`ListTile`（card / plain）、`SectionHeader`（可带 `index`）、`Chip` + `ChipRow`、`Segmented`、`Tabs` + `AnimatedTabs`（`TabItem.index`）、`Badge` + `RedDot`、`Avatar`、`Divider`、`Spinner`（Ember Pulse）、`ProgressBar`（2px 轨道）、`Skeleton` + `SkeletonText`、`EmptyState`、`AutoWidthText`、`ReadMoreText` |
 | 浮层 | `NavBar`、`Sheet`、`Dialog`、`ConfirmDialog`、`ToastHost` + `showToast`、`Tooltip`、`ImagePreview` |
 
 ### 设置页分组卡片
@@ -156,14 +223,15 @@ flowchart TD
 
 - 卡片内的行一律 `ListTile variant="plain"`：去掉自身表面与阴影，按下态改用 `--surface-sunken` 而不是缩放。
 - 进度条等工作块（`.progress`）也是卡片的直接子元素，因此同样带分隔线并左右对齐 `--space-4`。
-- 分组为显示 / 下载 / 网络 / 内容过滤 / 通用；`ConfirmDialog` 放在 `ListGroup` 之外的 fragment 中，避免被卡片 `overflow: hidden` 裁掉。
+- 分组带编号：`01 显示` / `02 下载` / `03 网络` / `04 内容过滤` / `05 通用`（`ListGroup.index`）；`ConfirmDialog` 放在 `ListGroup` 之外的 fragment 中，避免被卡片 `overflow: hidden` 裁掉。
+- 「02 下载」含下载路径与「同时下载本数」：后者是只读展示，数值来自 `autoDownloadBudget()` 的设备档位，用户不可调——避免手选 3 本把低端机打爆。
 
 ### 输入框单一来源
 
-`ui/Input` 是唯一输入底座，四个变体：`default`（下沉 + `--radius-md`）、`capsule`（浮起 + 胶囊 + `--shadow-1`）、`flat`（下沉 + 胶囊 + `--control-xl`，用于导航栏 / 首页顶栏）、`borderless`（无底）。
+`ui/Input` 是唯一输入底座，四个变体共用 Forge 字段外观（`--surface-card` 底 + 1px `--color-edge` + `--radius-md`，focus 转 ember 描边 + halo）：`default`、`capsule`（历史名，现与 `default` 同形）、`flat`（`--surface-sunken` 底、`--control-xl` 高，用于导航栏 / 首页顶栏）、`borderless`（无底无描边）。
 
 - `shared/SearchBar` 不再自带输入度量，改为组合 `ui/Input`：`default` 走 `capsule`，`nav` / `home` 走 `flat`，只额外提供 host 布局与首页展开态描边。
-- 资源页搜索框与下载页 ID 输入框因此完全同构（同高 `--control-2xl`、同胶囊圆角、同 `--space-4` 内边距），两页与标题的间距都固定为 `--space-3`（`SectionHeader` 自带 `--space-2` 下边距 + 页面容器 `--space-3` 上边距）。
+- 资源页搜索框与下载页 ID 输入框因此完全同构（同高 `--control-2xl`、同 4px 角、同 `--space-4` 内边距），两页与标题的间距都固定为 `--space-3`（`SectionHeader` 自带 `--space-2` 下边距 + 页面容器 `--space-3` 上边距）。
 - `Input` 用 `forwardRef` 暴露原生 `<input>`，`focusRing={false}` 可在调用方自绘聚焦态时关闭内建 ring。
 
 ### 更新说明渲染
@@ -183,7 +251,7 @@ flowchart TD
 | --- | --- | --- |
 | `AlbumCard` | 网格主卡 | 3:4 封面 + scrim 标签 + 角标操作 + 两行标题 |
 | `AlbumRow` | 列表行 | 3:4 小封面 + 标题/作者/`meta`/统计，可带下载按钮或 chevron |
-| `HomeHero` | 首页焦点 | 全幅 3:4 裁切 + 底部渐隐 + 标题/元信息 |
+| `HomeHero` | 首页焦点 | 全幅裁切 + 顶部 spec 条（`01` + 本周焦点）+ 底部标题/元信息 |
 | `RankItem` | 人气榜 | 序号 + 1:1 封面 + 标题/作者 + 喜欢数 |
 | `ContinueCard` | 继续阅读 | 小封面 + 标题 + 进度条 |
 
@@ -237,7 +305,7 @@ src/web/
   reader/                 # image-doc / image-loader / image-reader（+ engine.css）
   stores/                 # zustand stores（含 storage-version.ts）
   styles/                 # fonts.css / shell.css
-  theme/                  # Cirrus tokens（CSS 变量）
+  theme/                  # Forge tokens（CSS 变量）
   util/                   # cacheRegistry（缓存失效注册）
   App.tsx                 # tab 切换 + 封面预热 + Reader 懒加载 + UpdatePrompt
   main.tsx                # createRoot + AppErrorBoundary 包裹

@@ -1,9 +1,43 @@
+/* Ember Pulse Loader: five bars lighting up in sequence. */
 .spinner {
-  display: inline-block;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
   flex-shrink: 0;
-  border-style: solid;
-  border-color: var(--color-edge);
-  border-top-color: var(--accent-primary);
-  border-radius: 50%;
-  animation: spin 700ms linear infinite;
+}
+
+.bar {
+  width: 3px;
+  height: 60%;
+  border-radius: var(--radius-sm);
+  background: var(--accent-primary);
+  opacity: 0.35;
+  animation: forge-pulse var(--dur-pulse) var(--ease-out) infinite;
+  animation-delay: var(--pulse-delay, 0s);
+  transform-origin: bottom;
+}
+
+.bar:nth-child(1) {
+  --pulse-delay: 0s;
+}
+.bar:nth-child(2) {
+  --pulse-delay: var(--dur-tick);
+}
+.bar:nth-child(3) {
+  --pulse-delay: calc(var(--dur-tick) * 2);
+}
+.bar:nth-child(4) {
+  --pulse-delay: calc(var(--dur-tick) * 3);
+}
+.bar:nth-child(5) {
+  --pulse-delay: calc(var(--dur-tick) * 4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
 }

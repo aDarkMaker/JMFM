@@ -12,7 +12,8 @@ export type ListTileVariant = 'card' | 'plain';
 export interface ListTileProps {
   icon?: keyof typeof icons;
   title: string;
-  subtitle?: string;
+  /** Accepts a node so callers can style a value line (e.g. a monospace path). */
+  subtitle?: ReactNode;
   /** `plain` drops the own surface so rows can stack inside ui/ListGroup. */
   variant?: ListTileVariant;
   trailing?: keyof typeof icons | ReactNode;
@@ -24,6 +25,7 @@ export interface ListTileProps {
   inputReadOnly?: boolean;
   toggleValue?: boolean;
   onToggleChange?: (value: boolean) => void;
+  disabled?: boolean;
   className?: string;
   style?: CSSProperties;
 }
@@ -42,6 +44,7 @@ export function ListTile({
   inputReadOnly,
   toggleValue,
   onToggleChange,
+  disabled = false,
   className,
   style,
 }: ListTileProps) {
@@ -58,6 +61,7 @@ export function ListTile({
     variant === 'plain' ? styles.plain : '',
     isInput ? styles.input : '',
     loading ? styles.loading : '',
+    disabled ? styles.disabled : '',
     className ?? '',
   ]
     .filter(Boolean)
@@ -118,7 +122,7 @@ export function ListTile({
 
   if (!interactive) {
     return (
-      <div className={cls} style={style} role="group">
+      <div className={cls} style={style} role="group" aria-disabled={disabled || undefined}>
         {header}
         {body}
         {trailingNode}
@@ -127,7 +131,13 @@ export function ListTile({
   }
 
   return (
-    <button type="button" className={cls} style={style} onClick={onClick} disabled={loading}>
+    <button
+      type="button"
+      className={cls}
+      style={style}
+      onClick={onClick}
+      disabled={loading || disabled}
+    >
       {header}
       {body}
       {trailingNode}

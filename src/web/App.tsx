@@ -12,7 +12,10 @@ import {useAppUpdate} from '@/web/hooks/useAppUpdate';
 import {useUpdateStore} from '@/web/stores/update';
 import {useSettingsStore} from './stores/settings';
 import {useLibraryStore} from './stores/library';
+import {useDownloadStore} from './stores/download';
 import {preloadCovers} from './library/coverCache';
+import {LOCAL_ID_OFFSET} from './library/discoverLibrary';
+import {coverUrlOf} from '@/core/api';
 import {useKeyboardVisibility} from './hooks/useKeyboardVisibility';
 import {useReaderLifecycle} from './hooks/reader-lifecycle';
 import {useNavStack} from './hooks/useNavStack';
@@ -21,6 +24,7 @@ import {useHideOnScroll} from './hooks/useHideOnScroll';
 import {usePullToRefresh} from './hooks/usePullToRefresh';
 import {useEdgeSwipeBack} from './hooks/useEdgeSwipeBack';
 import {useTabKeepAlive} from './hooks/useTabKeepAlive';
+import {useDownloadKeeper} from './hooks/useDownloadKeeper';
 import {useDailyStore} from './stores/daily';
 import {useBrowseStore} from './stores/browse';
 import {t, type MessageKey} from '@/web/i18n';
@@ -43,14 +47,6 @@ type TabId = 'home' | 'library' | 'tasks' | 'settings';
 /** Only eagerly preload the first N covers; the rest are lazy-loaded on scroll. */
 const COVER_PRELOAD_COUNT = 8;
 
-/** Spring-back press feedback for the tab that just became active. */
-function popTab(el: HTMLElement) {
-  el.animate([{transform: 'scale(0.9)'}, {transform: 'scale(1)'}], {
-    duration: 250,
-    easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-  });
-}
-
 const TABS: {
   id: TabId;
   labelKey: MessageKey;
@@ -62,10 +58,17 @@ const TABS: {
   {id: 'settings', labelKey: 'tab.settings', icon: 'settings'},
 ];
 
-const THEME_COLORS = {dark: '#101318', light: '#f3f6fa'} as const;
+const THEME_COLORS = {dark: '#0b0b0c', light: '#f7f6f4'} as const;
+
+/** Matches `.tab-pane[data-enter]` (--dur-base) plus a frame of slack. */
+const PANE_ENTER_MS = 220;
 
 export function App() {
   const [tab, setTab] = useState<TabId>('home');
+  // Which pane just became active; cleared after the cue so switching back
+  // can restart the animation. Null on first paint: launch must not animate.
+  const [enterPane, setEnterPane] = useState<TabId | null>(null);
+  const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const update = useAppUpdate();
   const updateOpen = useUpdateStore((s) => s.promptOpen);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -76,6 +79,7 @@ export function App() {
   const {stack, closing: navClosing, back: navBack} = useNavStack();
   const navEntry = navClosing ?? stack[stack.length - 1];
   useKeyboardVisibility();
+  useDownloadKeeper();
   const chromeHidden = useHideOnScroll();
   const navLayerRef = useEdgeSwipeBack(navBack, stack.length > 0 && !navClosing);
 
@@ -86,9 +90,9 @@ export function App() {
   const homePullRef = usePullToRefresh(refreshHome);
 
   const homeKeepAlive = useTabKeepAlive(tab === 'home');
-  const libraryKeepAlive = useTabKeepAlive(tab === 'library');
-  const tasksKeepAlive = useTabKeepAlive(tab === 'tasks');
-  const settingsKeepAlive = useTabKeepAlive(tab === 'settings');
+  const libraryKeepAlive = useTabKeepAlive(tab === 'library', true);
+  const tasksKeepAlive = useTabKeepAlive(tab === 'tasks', true);
+  const settingsKeepAlive = useTabKeepAlive(tab === 'settings', true);
 
   useEffect(() => {
     if (!loaded) {
@@ -99,6 +103,7 @@ export function App() {
   useEffect(() => {
     void useLibraryStore.getState().load();
     void useHistoryStore.getState().load();
+    void useDownloadStore.getState().load();
   }, []);
 
   useEffect(() => {
@@ -118,22 +123,52 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Warm every tab's first screen, not just the library: a cold cover only
+    // costs a fetch once, and it removes the fade-in on the first switch.
     const warm = () => {
-      const covers = useLibraryStore
-        .getState()
-        .items.slice(0, COVER_PRELOAD_COUNT)
-        .map((i) => i.coverPath);
+      const slice = <T,>(list: T[], n: number) => list.slice(0, n);
+      const recent = slice(useLibraryStore.getState().items, COVER_PRELOAD_COUNT);
+      const covers = [
+        ...recent.map((i) => i.coverPath),
+        // The local cover is gone after a web reload; warm the CDN URL too so
+        // the fallback is already decoded when the card mounts.
+        ...recent
+          .filter((i) => i.albumId > 0 && i.albumId < LOCAL_ID_OFFSET)
+          .map((i) => coverUrlOf(i.albumId)),
+        ...slice(useDailyStore.getState().albums, COVER_PRELOAD_COUNT).map((a) => a.coverUrl),
+        ...slice(useBrowseStore.getState().hot, COVER_PRELOAD_COUNT).map((a) => a.coverUrl),
+      ];
       void preloadCovers(covers);
     };
     warm();
-    return useLibraryStore.subscribe((state, prev) => {
-      if (state.items !== prev.items) warm();
-    });
+    const unsubs = [
+      useLibraryStore.subscribe((state, prev) => {
+        if (state.items !== prev.items) warm();
+      }),
+      useDailyStore.subscribe((state, prev) => {
+        if (state.albums !== prev.albums) warm();
+      }),
+      useBrowseStore.subscribe((state, prev) => {
+        if (state.hot !== prev.hot) warm();
+      }),
+    ];
+    return () => unsubs.forEach((off) => off());
   }, []);
 
   useEffect(() => {
     document.documentElement.lang = 'zh-CN';
   }, []);
+
+  // Warm the target pane's first screen as the tab becomes active; cached
+  // entries resolve synchronously, so this is off the critical path.
+  useEffect(() => {
+    if (tab !== 'library') return;
+    const covers = useLibraryStore
+      .getState()
+      .items.slice(0, COVER_PRELOAD_COUNT)
+      .map((i) => i.coverPath);
+    void preloadCovers(covers);
+  }, [tab]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -142,14 +177,33 @@ export function App() {
   }, [theme]);
 
   const handleTabChange = useCallback(
-    (newTab: TabId, el: HTMLButtonElement | null) => {
+    (newTab: TabId) => {
       if (newTab === tab) return;
       if (stack.length > 0) navBack();
+      setEnterPane(newTab);
+      if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+      enterTimerRef.current = setTimeout(() => {
+        enterTimerRef.current = null;
+        setEnterPane(null);
+      }, PANE_ENTER_MS);
       setTab(newTab);
-      if (el) popTab(el);
     },
     [tab, stack.length, navBack]
   );
+
+  useEffect(() => () => {
+    if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
+  }, []);
+
+  // Pushing detail→detail (or search→detail) reuses the same `.nav-layer` node,
+  // so its enter animation would not replay. Keying by the entry fixes that;
+  // pop reveals the screen that was already underneath, so it keeps the key.
+  const pushedKeyRef = useRef('');
+  const pushedDepthRef = useRef(0);
+  const navKey = navEntry ? `${navEntry.type}:${JSON.stringify(navEntry.params ?? {})}` : '';
+  if (navEntry && stack.length > pushedDepthRef.current) pushedKeyRef.current = navKey;
+  pushedDepthRef.current = stack.length;
+  const navLayerKey = navEntry ? pushedKeyRef.current || navKey : undefined;
 
   const navTarget = useMemo(() => {
     if (!navEntry) return null;
@@ -184,7 +238,9 @@ export function App() {
       ref={pullRef}
       className="tab-pane"
       hidden={tab !== id}
+      inert={tab !== id}
       aria-hidden={tab !== id}
+      data-enter={enterPane === id ? '' : undefined}
       onScrollCapture={keepAlive.onScrollCapture}
     >
       <div ref={keepAlive.paneRef} className="tab-pane-inner">
@@ -226,7 +282,7 @@ export function App() {
           <button
             key={item.id}
             className={`tab-item${tab === item.id ? ' is-active' : ''}`}
-            onClick={(e) => handleTabChange(item.id, e.currentTarget)}
+            onClick={() => handleTabChange(item.id)}
           >
             <span className="tab-icon">
               <Icon name={item.icon} size={24} />
@@ -237,6 +293,7 @@ export function App() {
       </nav>
       {navTarget ? (
         <div
+          key={navLayerKey}
           ref={navLayerRef}
           className={`nav-layer${navEntry?.type === 'search' ? ' is-search' : ''}${navClosing ? ' is-closing' : ''}`}
         >

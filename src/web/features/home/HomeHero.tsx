@@ -9,7 +9,7 @@ export interface HomeHeroProps {
   onPress: (album: AlbumSummary) => void;
 }
 
-/** Full-bleed weekly spotlight: cover art plus title and a single meta line. */
+/** Full-bleed weekly spotlight rendered as Forge spec panel 01. */
 export function HomeHero({album, onPress}: HomeHeroProps) {
   const heat =
     album.viewsCount != null && album.viewsCount > 0
@@ -35,11 +35,16 @@ export function HomeHero({album, onPress}: HomeHeroProps) {
         scrim
         fallbackChars={2}
       />
-      <span className={styles.body}>
+      <span className={styles.bar}>
+        <span className={styles.index} aria-hidden="true">
+          01
+        </span>
         <span className={styles.kicker}>
-          <Icon name="trending-up" size={14} />
+          <Icon name="trending-up" size={12} />
           {t('home.heroKicker')}
         </span>
+      </span>
+      <span className={styles.body}>
         <span className={styles.title}>{album.name}</span>
         {meta ? <span className={styles.subtitle}>{meta}</span> : null}
       </span>

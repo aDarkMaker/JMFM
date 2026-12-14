@@ -101,7 +101,7 @@ export function TagFilter({
         <Input
           className={styles.field}
           value={value}
-          placeholder={t('filter.addHint')}
+          aria-label={t('filter.addLabel', {mode: modeLabel(composerMode)})}
           invalid={error != null}
           onChange={(next) => {
             setValue(next);
@@ -110,12 +110,13 @@ export function TagFilter({
           onKeyDown={onComposerKeyDown}
         />
         <IconButton
+          className={styles.add}
           label={t('filter.addLabel', {mode: modeLabel(composerMode)})}
           variant="accent"
-          size="lg"
+          size="md"
           onClick={() => commit(value)}
         >
-          <Icon name="add" size={20} />
+          <Icon name="add" size={18} />
         </IconButton>
       </div>
       {error != null ? (
@@ -136,7 +137,7 @@ export function TagFilter({
       {entries.length === 0 ? (
         <EmptyState icon="bookmark" title={t('filter.emptyTitle')} hint={t('filter.emptyHint')} />
       ) : (
-        <Divider />
+        <Divider spacing="none" />
       )}
 
       {entries.length > 0 ? (
@@ -172,15 +173,12 @@ export function TagFilter({
 
       {suggestions.length > 0 ? (
         <div className={styles.suggest}>
-          <span className={styles.suggestTitle}>{t('filter.suggest')}</span>
-          <div className={styles.suggestList}>
-            {suggestions.map((tag) => (
-              <Chip key={tag} size="sm" onClick={() => commit(tag)}>
-                <Icon name="add" size={12} />
-                {tag}
-              </Chip>
-            ))}
-          </div>
+          {suggestions.map((tag) => (
+            <Chip key={tag} size="sm" className={styles.suggestChip} onClick={() => commit(tag)}>
+              <Icon name="add" size={12} />
+              {tag}
+            </Chip>
+          ))}
         </div>
       ) : null}
 

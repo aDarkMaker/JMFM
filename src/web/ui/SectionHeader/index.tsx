@@ -3,6 +3,8 @@ import type {icons} from '@/web/generated/icons';
 import styles from './sectionHeader.module.css';
 
 export interface SectionHeaderProps {
+  /** Numeric spec index rendered before the title, e.g. "01". */
+  index?: string;
   title: string;
   subtitle?: string;
   actionLabel?: string;
@@ -12,6 +14,7 @@ export interface SectionHeaderProps {
 }
 
 export function SectionHeader({
+  index,
   title,
   subtitle,
   actionLabel,
@@ -22,8 +25,15 @@ export function SectionHeader({
   return (
     <div className={styles.header}>
       <div className={styles.text}>
-        <span className={styles.title}>{title}</span>
-        {subtitle ? <span className={styles.subtitle}>{subtitle}</span> : null}
+        {index != null ? (
+          <span className={styles.index} aria-hidden="true">
+            {index}
+          </span>
+        ) : null}
+        <div className={styles.column}>
+          <span className={styles.title}>{title}</span>
+          {subtitle ? <span className={styles.subtitle}>{subtitle}</span> : null}
+        </div>
       </div>
       {actionLabel ? (
         <button
@@ -32,7 +42,7 @@ export function SectionHeader({
           onClick={onAction}
           disabled={actionLoading}
         >
-          {actionIcon ? <Icon name={actionIcon} size={16} /> : null}
+          {actionIcon ? <Icon name={actionIcon} size={14} /> : null}
           {actionLabel}
         </button>
       ) : null}

@@ -15,7 +15,7 @@ export interface OnlineDocMeta {
   blobUrls: string[];
 }
 
-const CACHE_LIMIT = 2;
+const CACHE_LIMIT = 6;
 const cache = new Map<string, OnlineDocMeta>();
 const inflight = new Map<string, Promise<OnlineDocMeta>>();
 const resolveInflight = new Map<string, Promise<string | undefined>>();
@@ -155,4 +155,38 @@ export function resolveOnlineSrc(
 
   resolveInflight.set(token, job);
   return job;
+}
+
+/** How many page fetches may overlap while warming ahead of the viewport. */
+const PREFETCH_CONCURRENCY = 3;
+
+/**
+ * Warms `count` pages from `from` (0-based). Called at the window edge so the
+ * next page is already decoded when the reader scrolls into it, instead of
+ * paying fetch + unscramble inside the scroll frame.
+ */
+export function prefetchOnlinePages(
+  meta: OnlineDocMeta,
+  from: number,
+  count = 4
+): void {
+  const start = Math.max(0, from);
+  const end = Math.min(meta.pageCount, start + count);
+  let active = 0;
+  let next = start;
+
+  const pump = (): void => {
+    while (active < PREFETCH_CONCURRENCY && next < end) {
+      const index = next++;
+      if (meta.srcs[index]) continue;
+      active += 1;
+      void resolveOnlineSrc(meta, index)
+        .catch(() => undefined)
+        .finally(() => {
+          active -= 1;
+          pump();
+        });
+    }
+  };
+  pump();
 }

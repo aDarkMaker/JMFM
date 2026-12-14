@@ -3,12 +3,19 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
   color: var(--ink-primary);
   transition:
     background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
     color var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
+}
+
+.iconButton:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 /* Drops the line-box descent that pushed the glyph ~3px above the button center. */
@@ -20,6 +27,7 @@
 }
 
 .iconButton:active:not(:disabled) {
+  background: var(--surface-sunken);
   transform: scale(0.94);
 }
 
@@ -51,16 +59,19 @@
 }
 
 .soft {
-  background: var(--surface-sunken);
+  background: var(--surface-card);
+  border-color: var(--color-edge);
   color: var(--ink-secondary);
 }
 
 .accent {
   background: var(--accent-primary-soft);
-  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-text);
 }
 
 .active {
-  color: var(--accent-primary);
-  background: var(--accent-primary-soft);
+  color: var(--accent-text);
+  background: transparent;
+  border-color: var(--accent-primary);
 }

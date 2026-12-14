@@ -1,4 +1,5 @@
-import type {ReactNode} from 'react';
+/** Modal dialog: overlay fade + card rise, with a real exit before unmount. */
+import {useEffect, useState, type ReactNode} from 'react';
 import styles from './dialog.module.css';
 
 export interface DialogAction {
@@ -19,6 +20,9 @@ export interface DialogProps {
   messageEllipsis?: boolean;
 }
 
+/** Matches `.dialog-overlay-out` / `.card-out`; longer would leave a dead scrim. */
+const CLOSE_MS = 140;
+
 export function Dialog({
   open,
   title,
@@ -28,14 +32,34 @@ export function Dialog({
   onClose,
   messageEllipsis = false,
 }: DialogProps) {
-  if (!open) return null;
+  const [closing, setClosing] = useState(false);
+  const [prevOpen, setPrevOpen] = useState(open);
+
+  // The caller unmounts by flipping `open`; catching that during render keeps
+  // the overlay on screen for its exit instead of vanishing in one frame.
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    setClosing(!open);
+  }
+
+  useEffect(() => {
+    if (!closing) return;
+    const timer = setTimeout(() => setClosing(false), CLOSE_MS);
+    return () => clearTimeout(timer);
+  }, [closing]);
+
+  if (!open && !closing) return null;
 
   const dismiss = () => {
     if (!locked) onClose?.();
   };
 
   return (
-    <div className={styles.overlay} role="presentation" onClick={dismiss}>
+    <div
+      className={[styles.overlay, closing ? styles.closing : ''].filter(Boolean).join(' ')}
+      role="presentation"
+      onClick={dismiss}
+    >
       <div
         className={styles.card}
         role="dialog"

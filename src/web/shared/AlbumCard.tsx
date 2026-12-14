@@ -5,6 +5,7 @@ import posterStyles from './poster.module.css';
 import {Icon} from '@/web/shared/Icon';
 import {Poster} from '@/web/shared/Poster';
 import {hasJapanese} from '@/web/hooks/useJapaneseFont';
+import {showToast} from '@/web/ui/Toast';
 
 export interface AlbumCardData {
   albumId: number;
@@ -15,6 +16,8 @@ export interface AlbumCardData {
   pageCount?: number;
   coverColor?: string;
   coverPath?: string;
+  /** Remote CDN cover used when the local file is gone or undecodable. */
+  coverUrl?: string;
   filePath?: string;
   favorite?: boolean;
   /** Pages read / total pages, rendered as a thin bar under the meta row. */
@@ -59,6 +62,7 @@ export const AlbumCard = memo(function AlbumCard({
       <Poster
         coverPath={album.coverPath}
         albumDir={album.filePath}
+        fallbackSrc={album.coverUrl}
         title={album.title}
         tintIndex={album.albumId}
         scrim={tags.length > 0}
@@ -76,69 +80,88 @@ export const AlbumCard = memo(function AlbumCard({
             ))}
           </span>
         ) : null}
-        {onFavorite || onDownload || onDelete || onDismiss ? (
-          <div className={styles.actions}>
+        <div className={styles.actions}>
+          <div className={styles.actionsStart}>
+            <button
+              type="button"
+              className={styles.corner}
+              aria-label={t('tasks.copyId')}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const id = String(album.albumId);
+                const write = navigator.clipboard?.writeText?.(id);
+                if (!write) {
+                  showToast(t('common.saveFailed'), 'error');
+                  return;
+                }
+                void write.then(
+                  () => showToast(t('tasks.copied'), 'info'),
+                  () => showToast(t('common.saveFailed'), 'error')
+                );
+              }}
+            >
+              <Icon name="share" size={16} />
+            </button>
             {onDismiss ? (
-              <div className={styles.actionsStart}>
+              <button
+                type="button"
+                className={styles.corner}
+                aria-label={t('home.dismiss')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss(album);
+                }}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            ) : null}
+          </div>
+          {onFavorite || onDownload || onDelete ? (
+            <div className={styles.actionsEnd}>
+              {onFavorite ? (
+                <button
+                  type="button"
+                  className={[styles.corner, album.favorite ? styles.cornerActive : ''].filter(Boolean).join(' ')}
+                  aria-label={t('common.favorite')}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onFavorite(album);
+                  }}
+                >
+                  <Icon name="favorite" size={16} />
+                </button>
+              ) : null}
+              {onDownload ? (
+                <button
+                  type="button"
+                  className={[styles.corner, styles.cornerDownload].join(' ')}
+                  aria-label={downloading ? t('common.queued') : t('common.addDownload')}
+                  disabled={downloading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (!downloading) onDownload(album);
+                  }}
+                >
+                  <Icon name={downloading ? 'download-done' : 'download'} size={16} />
+                </button>
+              ) : null}
+              {onDelete ? (
                 <button
                   type="button"
                   className={styles.corner}
-                  aria-label={t('home.dismiss')}
+                  aria-label={t('common.delete')}
                   onClick={(e) => {
                     e.stopPropagation();
-                    onDismiss(album);
+                    onDelete(album);
                   }}
                 >
-                  <Icon name="close" size={16} />
+                  <Icon name="delete" size={16} />
                 </button>
-              </div>
-            ) : null}
-            {onFavorite || onDownload || onDelete ? (
-              <div className={styles.actionsEnd}>
-                {onFavorite ? (
-                  <button
-                    type="button"
-                    className={[styles.corner, album.favorite ? styles.cornerActive : ''].filter(Boolean).join(' ')}
-                    aria-label={t('common.favorite')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onFavorite(album);
-                    }}
-                  >
-                    <Icon name="favorite" size={16} />
-                  </button>
-                ) : null}
-                {onDownload ? (
-                  <button
-                    type="button"
-                    className={[styles.corner, styles.cornerDownload].join(' ')}
-                    aria-label={downloading ? t('common.queued') : t('common.addDownload')}
-                    disabled={downloading}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (!downloading) onDownload(album);
-                    }}
-                  >
-                    <Icon name={downloading ? 'download-done' : 'download'} size={16} />
-                  </button>
-                ) : null}
-                {onDelete ? (
-                  <button
-                    type="button"
-                    className={styles.corner}
-                    aria-label={t('common.delete')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDelete(album);
-                    }}
-                  >
-                    <Icon name="delete" size={16} />
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </Poster>
       {album.progress && album.progress.total > 0 ? (
         <span className={styles.progressTrack} aria-hidden>

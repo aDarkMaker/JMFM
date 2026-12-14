@@ -16,6 +16,8 @@ export interface Settings {
   whitelistTags: string[];
   theme: 'light' | 'dark';
   readerMode: 'scroll' | 'paged';
+  /** Keep downloads running in an Android foreground service while backgrounded. */
+  backgroundDownload: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   whitelistTags: [],
   theme: 'dark',
   readerMode: 'scroll',
+  backgroundDownload: true,
 };
 
 /** Strip Documents/ prefix for native Capacitor fs (already rooted at Directory.Documents). */
@@ -59,6 +62,7 @@ export function sanitizeSettings(raw: Partial<Settings>): Settings {
     whitelistTags: sanitizeWhitelist(raw.whitelistTags),
     theme: raw.theme === 'light' ? 'light' : 'dark',
     readerMode: raw.readerMode === 'paged' ? 'paged' : 'scroll',
+    backgroundDownload: raw.backgroundDownload !== false,
   };
 }
 

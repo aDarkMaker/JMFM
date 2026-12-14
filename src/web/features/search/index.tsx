@@ -1,5 +1,5 @@
 import {t, type MessageKey} from '@/web/i18n';
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import styles from './search.module.css';
 import {SEARCH_SORT_OPTIONS} from '@/core/constants/sort';
 import {HOT_SEARCH_TAGS} from '@/core/constants/search';
@@ -15,8 +15,7 @@ import {SearchBar} from '@/web/shared/SearchBar';
 import {ListFooter} from '@/web/shared/ListFooter';
 import {useInfiniteScroll} from '@/web/hooks/useInfiniteScroll';
 import {useNavStack} from '@/web/hooks/useNavStack';
-
-const DEBOUNCE_MS = 650;
+import {useDebouncedSearch} from '@/web/hooks/useDebouncedSearch';
 
 
 export function SearchScreen({initialQuery = ''}: {initialQuery?: string}) {
@@ -39,11 +38,15 @@ export function SearchScreen({initialQuery = ''}: {initialQuery?: string}) {
   const loadRecent = useSearchStore((s) => s.loadRecent);
   const clearRecent = useSearchStore((s) => s.clearRecent);
   const categories = useBrowseStore((s) => s.categories);
+  const blocks = useBrowseStore((s) => s.blocks);
   const loadCategories = useBrowseStore((s) => s.loadCategories);
 
   const [input, setInput] = useState(initialQuery || query);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const submittedRef = useRef(false);
+  const {run: runSearch, type: typeSearch, cancel} = useDebouncedSearch({
+    onSubmit: (value) => void submit(value),
+    onClear: () => setQuery(''),
+  });
 
   useEffect(() => {
     void loadRecent();
@@ -58,33 +61,11 @@ export function SearchScreen({initialQuery = ''}: {initialQuery?: string}) {
     }
   }, [initialQuery, submit]);
 
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-    };
-  }, []);
-
-  const runSearch = (value: string) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setQuery('');
-      return;
-    }
-    void submit(trimmed);
-  };
+  useEffect(() => cancel, [cancel]);
 
   const handleInput = (value: string) => {
     setInput(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setQuery('');
-      return;
-    }
-    // Wait for a settled query; short taps / composing shouldn't fire the API.
-    if (trimmed.length < 2) return;
-    debounceRef.current = setTimeout(() => void submit(trimmed), DEBOUNCE_MS);
+    typeSearch(value);
   };
 
   const sentinelRef = useInfiniteScroll({
@@ -93,6 +74,12 @@ export function SearchScreen({initialQuery = ''}: {initialQuery?: string}) {
   });
 
   const hasResults = results.length > 0;
+
+  /** Tag blocks from the taxonomy double as search suggestions. */
+  const suggestTags = useMemo(
+    () => blocks.flatMap((group) => group.tags).slice(0, 16),
+    [blocks]
+  );
 
   return (
     <div className="nav-screen">
@@ -176,6 +163,25 @@ export function SearchScreen({initialQuery = ''}: {initialQuery?: string}) {
                 ))}
               </ChipRow>
             </div>
+            {suggestTags.length > 0 ? (
+              <div className={styles.section}>
+                <span className={styles.sectionTitle}>{t('search.suggest')}</span>
+                <ChipRow>
+                  {suggestTags.map((tag) => (
+                    <Chip
+                      key={tag}
+                      size="sm"
+                      onClick={() => {
+                        setInput(tag);
+                        void submit(tag);
+                      }}
+                    >
+                      {tag}
+                    </Chip>
+                  ))}
+                </ChipRow>
+              </div>
+            ) : null}
           </div>
         ) : error && !hasResults ? (
           <div className="app-empty app-empty--fixed">

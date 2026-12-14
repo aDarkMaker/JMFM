@@ -13,8 +13,8 @@ import {AlbumRowSkeleton} from '@/web/shared/Skeletons';
 import {SearchBar} from '@/web/shared/SearchBar';
 import {ListFooter} from '@/web/shared/ListFooter';
 import {useInfiniteScroll} from '@/web/hooks/useInfiniteScroll';
+import {useDebouncedSearch} from '@/web/hooks/useDebouncedSearch';
 
-const DEBOUNCE_MS = 650;
 const EXIT_MS = 280;
 
 
@@ -47,11 +47,16 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
   const loadCategories = useBrowseStore((s) => s.loadCategories);
 
   const [input, setInput] = useState(query);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const exitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const openRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   openRef.current = open;
+
+  const {run: runSearch, type: typeSearch, cancel: cancelSearch} = useDebouncedSearch({
+    onSubmit: (value) => void submit(value),
+    onClear: () => setQuery(''),
+    enabled: () => openRef.current,
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -75,14 +80,14 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
 
   useEffect(() => {
     return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
+      cancelSearch();
       if (exitRef.current) clearTimeout(exitRef.current);
       document.querySelector('.app-screen')?.classList.remove('is-search-locked');
     };
-  }, []);
+  }, [cancelSearch]);
 
   const close = () => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
+    cancelSearch();
     if (exitRef.current) clearTimeout(exitRef.current);
     setOpen(false);
     inputRef.current?.blur();
@@ -107,33 +112,14 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
     });
   };
 
-  const runSearch = (value: string) => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setQuery('');
-      return;
-    }
-    void submit(trimmed);
-  };
-
   const handleInput = (value: string) => {
     setInput(value);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setQuery('');
-      return;
-    }
-    if (trimmed.length < 2) return;
-    debounceRef.current = setTimeout(() => {
-      if (openRef.current) void submit(trimmed);
-    }, DEBOUNCE_MS);
+    typeSearch(value);
   };
 
   const pickTerm = (term: string) => {
     setInput(term);
-    void submit(term);
+    runSearch(term);
   };
 
   const sentinelRef = useInfiniteScroll({
@@ -214,7 +200,7 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
             ) : null}
 
             {!query ? (
-              <div className={styles.idle}>
+              <div key="idle" className={styles.idle}>
                 {recent.length > 0 ? (
                   <div className={styles.section}>
                     <div className={styles.sectionHead}>
@@ -248,7 +234,7 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
                 </div>
               </div>
             ) : error && !hasResults ? (
-              <div className="app-empty app-empty--fixed">
+              <div key="error" className="app-empty app-empty--fixed">
                 <EmptyState icon="cloud-off" title={t('search.failed')} hint={error} />
                 <Button className={styles.retry} onClick={() => void submit(query)}>
                   {t('common.retry')}
@@ -257,7 +243,7 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
             ) : !hasResults && loading ? (
               <AlbumRowSkeleton count={5} />
             ) : !hasResults ? (
-              <div className="app-empty app-empty--fixed">
+              <div key="empty" className="app-empty app-empty--fixed">
                 <EmptyState
                   icon="search"
                   title={t('search.empty')}
@@ -265,7 +251,7 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
                 />
               </div>
             ) : (
-              <>
+              <div key="results" className={styles.results}>
                 <div className={styles.summary}>
                   {shownQuery === query
                     ? t('search.results', {total})
@@ -278,7 +264,7 @@ export function HomeSearch({onOpenAlbum}: HomeSearchProps) {
                     onOpenAlbum(album.albumId, album.name);
                   }}
                 />
-              </>
+              </div>
             )}
 
             <ListFooter

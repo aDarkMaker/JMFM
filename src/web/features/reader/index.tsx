@@ -28,6 +28,7 @@ export function ReaderScreen({
   const [pages, setPages] = useState(initialPages);
   const pagesRef = useRef(initialPages);
   const [error, setError] = useState<string | null>(null);
+  const [retryable, setRetryable] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [pageInput, setPageInput] = useState(String(target.startPage ?? 1));
   const pageNumRef = useRef(target.startPage ?? 1);
@@ -59,6 +60,7 @@ export function ReaderScreen({
 
   useEffect(() => {
     setError(null);
+    setRetryable(true);
     if (target.pageCount) {
       setPages(target.pageCount);
       pagesRef.current = target.pageCount;
@@ -111,8 +113,9 @@ export function ReaderScreen({
     [syncToolbarPage, recordProgress]
   );
 
-  const handleImageError = useCallback((e: string | null) => {
+  const handleImageError = useCallback((e: string | null, canRetry = true) => {
     setError(e);
+    setRetryable(canRetry);
   }, []);
 
   return (
@@ -144,7 +147,12 @@ export function ReaderScreen({
           onReady={handleImageReady}
           onError={handleImageError}
         />
-        <ReaderStatus error={error} pages={pages} onRetry={handleRetry} />
+        <ReaderStatus
+          error={error}
+          retryable={retryable}
+          pages={pages}
+          onRetry={handleRetry}
+        />
       </div>
     </div>
   );

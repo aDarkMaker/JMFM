@@ -80,10 +80,12 @@
   min-width: var(--control-xs);
   height: var(--control-xs);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--scrim);
-  color: var(--ink-primary);
-  font-size: var(--text-xs);
+  border-radius: var(--radius-sm);
+  background: var(--scrim-chrome);
+  color: var(--ink-on-cover);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: 0.04em;
   font-weight: 700;
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);

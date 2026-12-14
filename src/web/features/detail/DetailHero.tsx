@@ -69,17 +69,17 @@ export function DetailActions({
     <div className={styles.actions}>
       <Button
         className={styles.readAction}
-        size="lg"
-        iconLeft={<Icon name={readIcon} size={20} />}
+        size="md"
+        iconLeft={<Icon name={readIcon} size={18} />}
         onClick={onRead}
       >
         {readLabel}
       </Button>
       <Button
         variant="secondary"
-        size="lg"
+        size="md"
         disabled={downloaded || local}
-        iconLeft={<Icon name={local ? 'download-done' : downloaded ? 'sync' : 'download'} size={18} />}
+        iconLeft={<Icon name={local ? 'download-done' : downloaded ? 'sync' : 'download'} size={16} />}
         onClick={onDownload}
       >
         {local ? t('detail.inLibrary') : downloaded ? t('tasks.statusRunning') : t('detail.download')}

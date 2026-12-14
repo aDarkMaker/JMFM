@@ -22,6 +22,7 @@ import {HomeSearch} from '@/web/features/home/HomeSearch';
 import {RankList} from '@/web/features/home/RankList';
 import {UpdateList} from '@/web/features/home/UpdateList';
 import {AlbumCardSkeleton} from '@/web/shared/Skeletons';
+import {ContentSwap} from '@/web/shared/ContentSwap';
 import {useNavStack} from '@/web/hooks/useNavStack';
 import gridStyles from './homeGrid.module.css';
 import {useBrowseStore} from '@/web/stores/browse';
@@ -249,6 +250,18 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
       ? t('home.favSubtitle', {tags: favTags.join(' / ')})
       : t('home.dailySubtitle');
 
+  // One identity per rendered state: the swap wrapper only replays its entry
+  // fade when the state class changes, never on a same-state re-render (a
+  // progress tick must not re-animate the grid).
+  const todayState =
+    error && albums.length === 0
+      ? 'error'
+      : loading && albums.length === 0
+        ? 'loading'
+        : recommendations.length === 0
+          ? 'empty'
+          : 'grid';
+
   return (
     <div className="app-screen">
       <HomeSearch onOpenAlbum={openSearchAlbum} />
@@ -258,6 +271,7 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
       <ContinueReading limit={5} onOpen={onOpenReader} />
 
       <SectionHeader
+        index="02"
         title={t('home.today')}
         subtitle={subtitle}
         actionLabel={t('home.refresh')}
@@ -265,47 +279,50 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
         actionLoading={loading && albums.length > 0}
         onAction={handleRefresh}
       />
-      {error && albums.length === 0 ? (
-        <div className="app-empty app-empty--fixed">
-          <EmptyState icon="cloud-off" title={t('home.recommendFailed')} hint={error} />
-          <Button className={gridStyles.retry} onClick={() => void refresh()}>
-            {t('common.retry')}
-          </Button>
-        </div>
-      ) : loading && albums.length === 0 ? (
-        <AlbumCardSkeleton count={6} />
-      ) : recommendations.length === 0 ? (
-        <div className="app-empty app-empty--fixed">
-          <EmptyState
-            icon="photo-library"
-            title={t('home.empty')}
-            hint={t('home.emptyHint')}
-          />
-          <Button className={gridStyles.retry} onClick={handleEmptyRefresh}>
-            {t('home.refresh')}
-          </Button>
-        </div>
-      ) : (
-        <div
-          className={[gridStyles.grid, 'grid-cards', loading ? gridStyles.refreshing : '']
-            .filter(Boolean)
-            .join(' ')}
-        >
-          {recommendations.map((album) => (
-            <AlbumCard
-              key={album.albumId}
-              album={cardAlbums.get(album.albumId)!}
-              onPress={openCard}
-              onDownload={handleDownload}
-              onDismiss={handleDismiss}
-              downloading={queuedIds.has(album.albumId)}
-              leaving={leavingIds.includes(album.albumId)}
+      <ContentSwap swapKey={todayState}>
+        {error && albums.length === 0 ? (
+          <div className="app-empty app-empty--fixed">
+            <EmptyState icon="cloud-off" title={t('home.recommendFailed')} hint={error} />
+            <Button className={gridStyles.retry} onClick={() => void refresh()}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        ) : loading && albums.length === 0 ? (
+          <AlbumCardSkeleton count={6} />
+        ) : recommendations.length === 0 ? (
+          <div className="app-empty app-empty--fixed">
+            <EmptyState
+              icon="photo-library"
+              title={t('home.empty')}
+              hint={t('home.emptyHint')}
             />
-          ))}
-        </div>
-      )}
+            <Button className={gridStyles.retry} onClick={handleEmptyRefresh}>
+              {t('home.refresh')}
+            </Button>
+          </div>
+        ) : (
+          <div
+            className={[gridStyles.grid, 'grid-cards', loading ? gridStyles.refreshing : '']
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {recommendations.map((album) => (
+              <AlbumCard
+                key={album.albumId}
+                album={cardAlbums.get(album.albumId)!}
+                onPress={openCard}
+                onDownload={handleDownload}
+                onDismiss={handleDismiss}
+                downloading={queuedIds.has(album.albumId)}
+                leaving={leavingIds.includes(album.albumId)}
+              />
+            ))}
+          </div>
+        )}
+      </ContentSwap>
 
       <SectionHeader
+        index="03"
         title={t('home.category')}
         actionLabel={t('home.all')}
         actionIcon="chevron-right"
@@ -316,6 +333,7 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
       {ranked.length > 0 ? (
         <>
           <SectionHeader
+            index="04"
             title={t('home.hotRank')}
             subtitle={t('home.weekHot')}
             actionLabel={t('home.more')}
@@ -328,7 +346,7 @@ export function HomeScreen({onOpenReader}: {onOpenReader: (target: ReaderTarget)
 
       {updates.length > 0 ? (
         <>
-          <SectionHeader title={t('home.latestUpdate')} />
+          <SectionHeader index="05" title={t('home.latestUpdate')} />
           <UpdateList albums={updates} onPress={openAlbum} />
         </>
       ) : null}

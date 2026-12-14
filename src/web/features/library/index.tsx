@@ -10,12 +10,15 @@ import {Segmented} from '@/web/ui/Segmented';
 import type {SegmentedOption} from '@/web/ui/Segmented';
 import {ConfirmDialog} from '@/web/ui/ConfirmDialog';
 import type {LibraryItem} from '@/web/stores/library';
+import {LOCAL_ID_OFFSET} from '@/web/library/discoverLibrary';
 import {useLibraryStore} from '@/web/stores/library';
 import {loadImageDocMeta} from '@/web/reader/image-doc';
 import {createDownloadRuntime} from '@/web/download/createDownloadRuntime';
 import {useSettingsStore} from '@/web/stores/settings';
 import {showToast} from '@/web/ui/Toast';
 import {useHistoryStore} from '@/web/stores/history';
+import {coverUrlOf} from '@/core/api';
+import {ContentSwap} from '@/web/shared/ContentSwap';
 import styles from './library.module.css';
 
 type CategoryKey = 'all' | 'favorite' | 'downloaded' | 'recent';
@@ -136,32 +139,46 @@ export function LibraryScreen({
           />
         ) : null}
       </div>
-      {!loaded && items.length === 0 ? (
-        <AlbumCardSkeleton count={6} />
-      ) : showEmpty ? (
-        <div className="app-empty app-empty--fixed">
-          <EmptyState icon="photo-library" title={emptyTitle} hint={emptyHint} />
-        </div>
-      ) : (
-        <div className={`${styles.grid} grid-cards`}>
-          {filtered.map((item) => {
-            const entry = historyByAlbum[String(item.albumId)];
-            return (
-              <AlbumCard
-                key={item.albumId}
-                album={
-                  entry
-                    ? {...item, progress: {page: entry.page, total: entry.total}}
-                    : item
-                }
-                onPress={handlePress}
-                onFavorite={handleFavorite}
-                onDelete={handleDelete}
-              />
-            );
-          })}
-        </div>
-      )}
+      <ContentSwap
+        swapKey={
+          !loaded && items.length === 0
+            ? 'skeleton'
+            : showEmpty
+              ? `empty:${category}:${query}`
+              : `grid:${category}:${query}`
+        }
+      >
+        {!loaded && items.length === 0 ? (
+          <AlbumCardSkeleton count={6} />
+        ) : showEmpty ? (
+          <div className="app-empty">
+            <EmptyState icon="photo-library" title={emptyTitle} hint={emptyHint} />
+          </div>
+        ) : (
+          <div className={`${styles.grid} grid-cards`}>
+            {filtered.map((item) => {
+              const entry = historyByAlbum[String(item.albumId)];
+              const card: AlbumCardData = entry
+                ? {...item, progress: {page: entry.page, total: entry.total}}
+                : item;
+              return (
+                <AlbumCard
+                  key={item.albumId}
+                  album={
+                    // Hash ids for files dropped in by hand have no CDN cover.
+                    card.albumId > 0 && card.albumId < LOCAL_ID_OFFSET && !card.coverUrl
+                      ? {...card, coverUrl: coverUrlOf(card.albumId)}
+                      : card
+                  }
+                  onPress={handlePress}
+                  onFavorite={handleFavorite}
+                  onDelete={handleDelete}
+                />
+              );
+            })}
+          </div>
+        )}
+      </ContentSwap>
       <ConfirmDialog
         open={pendingDelete != null}
         title={t('library.deleteTitle')}

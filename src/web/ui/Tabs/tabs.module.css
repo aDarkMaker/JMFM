@@ -12,12 +12,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: var(--space-2);
   white-space: nowrap;
   color: var(--ink-tertiary);
-  font-weight: 500;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   transition:
     background-color var(--dur-fast) var(--ease-out),
-    color var(--dur-fast) var(--ease-out);
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
 }
 
 .tab:disabled {
@@ -25,42 +30,54 @@
   cursor: default;
 }
 
-/* ---- pill ---- */
+/* Optional numeric prefix, e.g. 01 / 02 in the Console Tab Row. */
+.index {
+  color: var(--ink-tertiary);
+  opacity: 0.7;
+}
+
+.active .index {
+  color: inherit;
+  opacity: 1;
+}
+
+/* ---- pill (square chip group) ---- */
 
 .pill {
+  gap: var(--space-1);
   padding: var(--space-1);
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
 }
 
 .pill .tab {
   min-height: var(--control-lg);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-pill);
-  font-size: var(--text-sm);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
 }
 
 .pill .active {
-  background: var(--surface-card);
-  color: var(--ink-primary);
-  box-shadow: var(--shadow-1);
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-contrast);
 }
 
-/* ---- underline ---- */
+/* ---- underline (Console Tab Row) ---- */
 
 .underline {
-  gap: var(--space-4);
+  gap: var(--space-5);
   border-bottom: 1px solid var(--color-edge);
 }
 
 .underline .tab {
   min-height: var(--control-2xl);
-  padding: 0 var(--space-1);
-  font-size: var(--text-sm);
+  padding: 0;
   border-bottom: 2px solid transparent;
 }
 
 .underline .active {
   color: var(--ink-primary);
-  border-bottom-color: var(--accent-primary);
+  border-bottom-color: var(--accent-text);
 }

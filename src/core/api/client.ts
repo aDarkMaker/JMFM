@@ -11,6 +11,7 @@ import type {
   TagGroup} from '@/core/model';
 import {
   createImageItem,
+  synthImageItems,
 } from '@/core/model';
 import {aesEcbDecrypt, md5Hex} from '@/core/crypto';
 import {utf8Decode} from '@/core/util/utf8';
@@ -139,6 +140,9 @@ export class ApiClient {
   }
 
   buildImageItems(photo: PhotoDetail): ImageItem[] {
+    if (photo.pageArr.length === 0) {
+      return synthImageItems(photo);
+    }
     return photo.pageArr.map((name, i) => createImageItem(photo, name, i));
   }
 

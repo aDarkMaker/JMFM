@@ -34,8 +34,11 @@
 }
 
 .notesTitle {
-  font-size: var(--text-xs);
-  font-weight: 700;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   color: var(--ink-tertiary);
 }
 
@@ -65,8 +68,8 @@
   left: var(--space-1);
   width: 4px;
   height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--ink-tertiary);
+  border-radius: 0;
+  background: var(--accent-primary);
 }
 
 .noteText {

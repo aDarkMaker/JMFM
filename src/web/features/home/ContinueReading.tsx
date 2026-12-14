@@ -7,6 +7,8 @@ import {Icon} from '@/web/shared/Icon';
 import {Poster} from '@/web/shared/Poster';
 import {hasJapanese} from '@/web/hooks/useJapaneseFont';
 import {SectionHeader} from '@/web/ui/SectionHeader';
+import {coverUrlOf} from '@/core/api';
+import {LOCAL_ID_OFFSET} from '@/web/library/discoverLibrary';
 import type {ReaderTarget} from '@/web/reader/types';
 
 export interface ContinueReadingProps {
@@ -56,6 +58,9 @@ export function ContinueReading({limit = 5, onOpen}: ContinueReadingProps) {
                 className={styles.poster}
                 coverPath={item.coverPath}
                 albumDir={item.filePath}
+                fallbackSrc={
+                  item.albumId < LOCAL_ID_OFFSET ? coverUrlOf(item.albumId) : undefined
+                }
                 title={item.title}
                 tintIndex={item.albumId}
                 fallbackChars={2}

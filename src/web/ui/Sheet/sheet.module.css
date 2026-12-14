@@ -7,10 +7,16 @@
   justify-content: flex-end;
   background: var(--scrim);
   animation: sheet-overlay-in var(--dur-fast) var(--ease-out);
+  /* The scrim covers the whole viewport: promote it so the fade re-composites
+     one layer instead of repainting the page underneath on every frame. */
+  will-change: opacity;
 }
 
 .overlay.closing {
-  animation: sheet-overlay-out 200ms var(--ease-out) forwards;
+  animation: sheet-overlay-out var(--dur-base) var(--ease-out) forwards;
+  /* The exit frame must not eat taps meant for the sheet opened underneath it
+     (e.g. task "more" -> "detail" switches in the same commit). */
+  pointer-events: none;
 }
 
 .sheet {
@@ -20,27 +26,52 @@
   max-height: 80vh;
   padding: var(--space-3) var(--space-4) calc(var(--space-6) + max(var(--safe-bottom), 12px));
   background: var(--surface-card);
+  border-top: 1px solid var(--color-edge);
   border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   box-shadow: var(--shadow-3);
   animation: sheet-in var(--dur-base) var(--ease-emphasized);
 }
 
+/* Task actions and task detail are short, read-once panels: a bottom slab would
+   park them over the list they describe, so they center as a dialog card. */
+.cardOverlay {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+.card {
+  width: min(100%, 360px);
+  max-height: 70vh;
+  padding: var(--space-4);
+  border: 1px solid var(--color-edge);
+  border-radius: var(--radius-lg);
+  animation: sheet-card-in var(--dur-base) var(--ease-emphasized);
+}
+
+.closing .card {
+  animation: sheet-card-out var(--dur-base) var(--ease-out) forwards;
+}
+
 .closing .sheet {
-  animation: sheet-out 200ms var(--ease-out) forwards;
+  animation: sheet-out var(--dur-base) var(--ease-out) forwards;
 }
 
 .handle {
   align-self: center;
   width: 36px;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--color-edge);
+  height: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-edge-strong);
   margin-bottom: var(--space-1);
 }
 
 .title {
-  font-size: var(--text-base);
-  font-weight: 700;
+  font-family: var(--font-label);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   padding: 0 var(--space-1) var(--space-2);
 }
 
@@ -51,34 +82,4 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   min-height: 0;
-}
-
-@keyframes sheet-overlay-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes sheet-overlay-out {
-  to {
-    opacity: 0;
-  }
-}
-
-@keyframes sheet-in {
-  from {
-    transform: translateY(24px);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes sheet-out {
-  to {
-    transform: translateY(24px);
-  }
 }

@@ -1,29 +1,10 @@
-import {useEffect, useRef, useState} from 'react';
+/** Toast 宿主：全局仅挂一处，始终最多渲染一个气泡 */
 import type {ToastItem} from '@/web/stores/toast';
 import {showToast, useToastStore} from '@/web/stores/toast';
 import styles from './toast.module.css';
 import {Icon} from '@/web/shared/Icon';
 
-const TOAST_MS = 2600;
-const TOAST_OUT_MS = 180;
-
-function ToastCard({item, onDone}: {item: ToastItem; onDone: (id: number) => void}) {
-  const [leaving, setLeaving] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    timerRef.current = setTimeout(() => setLeaving(true), TOAST_MS);
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [item.id, onDone]);
-
-  useEffect(() => {
-    if (!leaving) return;
-    const t = setTimeout(() => onDone(item.id), TOAST_OUT_MS);
-    return () => clearTimeout(t);
-  }, [leaving, item.id, onDone]);
-
+function ToastCard({item, leaving, onDone}: {item: ToastItem; leaving: boolean; onDone: () => void}) {
   const icon = item.type === 'success' ? 'check-circle' : item.type === 'error' ? 'warning' : 'info';
 
   return (
@@ -41,7 +22,7 @@ function ToastCard({item, onDone}: {item: ToastItem; onDone: (id: number) => voi
           className={styles.action}
           onClick={() => {
             item.action!.onPress();
-            onDone(item.id);
+            onDone();
           }}
         >
           {item.action.label}
@@ -52,16 +33,15 @@ function ToastCard({item, onDone}: {item: ToastItem; onDone: (id: number) => voi
 }
 
 export function ToastHost() {
-  const items = useToastStore((s) => s.items);
+  const item = useToastStore((s) => s.toast);
+  const leaving = useToastStore((s) => s.leaving);
   const dismiss = useToastStore((s) => s.dismiss);
 
-  if (items.length === 0) return null;
+  if (!item) return null;
 
   return (
     <div className={styles.host} aria-live="polite">
-      {items.map((item) => (
-        <ToastCard key={item.id} item={item} onDone={dismiss} />
-      ))}
+      <ToastCard key={item.id} item={item} leaving={leaving} onDone={dismiss} />
     </div>
   );
 }

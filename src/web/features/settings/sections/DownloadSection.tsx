@@ -1,5 +1,5 @@
 import {t} from '@/web/i18n';
-import {useState} from 'react';
+import {useMemo, useState} from 'react';
 import {FilePicker} from '@capawesome/capacitor-file-picker';
 import {ListGroup} from '@/web/ui/ListGroup';
 import {ListTile} from '@/web/ui/ListTile';
@@ -11,6 +11,7 @@ import {showToast} from '@/web/ui/Toast';
 import {persistDownloadTreeUri} from '@/core/fs/saf/safStorage';
 import {parsePickedDirectory} from '@/web/library/resolveLibraryPaths';
 import {useLibraryStore} from '@/web/stores/library';
+import {autoDownloadBudget, readDeviceProfile} from '@/web/download/autoConcurrency';
 import {useSettingsStore} from '@/web/stores/settings';
 import type {Settings} from '@/data/settings';
 import styles from '../settings.module.css';
@@ -25,6 +26,8 @@ export interface DownloadSectionProps {
 export function DownloadSection({settings, update}: DownloadSectionProps) {
   const [picking, setPicking] = useState(false);
   const [newDomain, setNewDomain] = useState('');
+  // Read once at mount: the tier cannot change while the app is running.
+  const budget = useMemo(() => autoDownloadBudget(readDeviceProfile()), []);
 
   const pickDirectory = async () => {
     if (picking) return;
@@ -58,23 +61,33 @@ export function DownloadSection({settings, update}: DownloadSectionProps) {
 
   return (
     <>
-      <ListGroup
-        title={t('settings.download')}
-        hint={settings.downloadTreeUri ? undefined : t('settings.pickPathHint')}
-      >
+      <ListGroup id="group-download" index="02" title={t('settings.download')}>
         <ListTile
           variant="plain"
           icon="folder"
           title={t('settings.downloadPath')}
-          inputValue={settings.downloadPath}
-          inputPlaceholder="JMFMobile/downloads"
-          inputReadOnly
+          subtitle={
+            <span className={styles.pathValue} title={settings.downloadPath}>
+              {settings.downloadPath}
+            </span>
+          }
           loading={picking}
           onClick={() => void pickDirectory()}
-          onInputChange={(v) => void update({downloadPath: v})}
+        />
+        <ListTile
+          variant="plain"
+          icon="download"
+          title={t('settings.parallelDownload')}
+          subtitle={t('settings.parallelDownloadHint')}
+          trailing={
+            <span className={styles.budget}>
+              <span className={styles.budgetValue}>{budget.albums}</span>
+              <span className={styles.budgetUnit}>{t('settings.parallelUnit')}</span>
+            </span>
+          }
         />
       </ListGroup>
-      <ListGroup title={t('settings.network')}>
+      <ListGroup id="group-network" index="03" title={t('settings.network')}>
         <ListTile
           variant="plain"
           icon="network-check"
@@ -122,14 +135,14 @@ export function DownloadSection({settings, update}: DownloadSectionProps) {
                 if (e.key === 'Enter') addDomain();
               }}
             />
-            <IconButton
-              label={t('settings.addDomainLabel')}
-              variant="accent"
-              size="lg"
-              onClick={addDomain}
-            >
-              <Icon name="add" size={20} />
-            </IconButton>
+              <IconButton
+                label={t('settings.addDomainLabel')}
+                variant="accent"
+                size="md"
+                onClick={addDomain}
+              >
+                <Icon name="add" size={18} />
+              </IconButton>
           </div>
         </div>
       </ListGroup>

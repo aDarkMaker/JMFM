@@ -1,5 +1,4 @@
 import styles from './checkbox.module.css';
-import {Icon} from '@/web/shared/Icon';
 
 export interface CheckboxProps {
   checked: boolean;
@@ -19,7 +18,7 @@ export function Checkbox({checked, onChange, label, disabled = false}: CheckboxP
       className={[styles.box, checked ? styles.checked : ''].filter(Boolean).join(' ')}
       onClick={() => onChange(!checked)}
     >
-      {checked ? <Icon name="check-circle" size={14} /> : null}
+      {checked ? <span className={styles.mark} aria-hidden="true" /> : null}
     </button>
   );
 }

@@ -8,8 +8,11 @@
 }
 
 .label {
-  font-size: var(--text-sm);
-  color: var(--ink-secondary);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-tertiary);
   flex-shrink: 0;
 }
 
@@ -17,7 +20,8 @@
   min-height: var(--control-lg);
   padding: 0 var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--surface-sunken);
+  border: 1px solid var(--color-edge);
+  background: var(--surface-card);
   color: var(--ink-primary);
   font-size: var(--text-sm);
   color-scheme: inherit;

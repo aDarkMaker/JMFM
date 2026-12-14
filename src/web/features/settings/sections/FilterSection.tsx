@@ -55,7 +55,7 @@ export function FilterSection({settings, update}: FilterSectionProps) {
   };
 
   return (
-    <ListGroup title={t('settings.filter')} hint={t('settings.filterHint')}>
+    <ListGroup id="group-filter" index="05" title={t('settings.filter')}>
       <div className={styles.filterBody}>
         <TagFilter
           entries={entries}

@@ -12,19 +12,18 @@
 }
 
 .host.home:focus-within {
-  border-color: color-mix(in srgb, var(--accent-primary) 55%, transparent);
+  border-color: var(--accent-primary);
 }
 
 .host.home.homeExpanded {
   background: var(--surface-raised);
-  border-color: color-mix(in srgb, var(--accent-primary) 40%, transparent);
-  box-shadow: var(--shadow-1);
+  border-color: var(--accent-primary);
 }
 
 .clear {
   width: var(--control-sm);
   height: var(--control-sm);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   color: var(--ink-tertiary);
   display: inline-flex;
   align-items: center;

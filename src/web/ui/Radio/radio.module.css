@@ -20,27 +20,36 @@
   cursor: default;
 }
 
+/* Squared indicator to match the Forge checkbox; only avatars stay round. */
 .dot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px var(--color-edge);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-edge-strong);
+  background: var(--surface-card);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.row:focus-visible .dot {
+  box-shadow: var(--focus-ring);
 }
 
 .checked .dot {
-  box-shadow: inset 0 0 0 2px var(--accent-primary);
+  border-color: var(--accent-primary);
 }
 
 .dotInner {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
   background: var(--accent-primary);
+  animation: tick-in var(--dur-fast) var(--ease-out);
 }
 
 .label {

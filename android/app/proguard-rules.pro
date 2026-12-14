@@ -4,6 +4,9 @@
 
 # Local plugin: registered by MainActivity and invoked from JS by name.
 -keep class com.jmfmobile.SafStoragePlugin { *; }
+-keep class com.jmfmobile.DownloadKeepAlivePlugin { *; }
+# Started by component name from the plugin; R8 cannot see the manifest reference.
+-keep class com.jmfmobile.DownloadKeepAliveService { *; }
 
 # Every plugin subclass: keep the class plus its JS-facing methods.
 -keep public class * extends com.getcapacitor.Plugin {

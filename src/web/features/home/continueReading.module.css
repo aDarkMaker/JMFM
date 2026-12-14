@@ -21,16 +21,16 @@
   gap: var(--space-3);
   padding: var(--space-2);
   border-radius: var(--radius-md);
+  border: 1px solid var(--color-edge);
   background: var(--surface-card);
-  box-shadow: var(--shadow-1);
   text-align: left;
   min-width: 0;
   overflow: hidden;
-  transition: transform var(--dur-fast) var(--ease-out);
+  transition: border-color var(--dur-fast) var(--ease-out);
 }
 
 .card:active {
-  transform: scale(0.97);
+  border-color: var(--accent-primary);
 }
 
 .poster {
@@ -66,23 +66,25 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  font-size: var(--text-xs);
-  color: var(--accent-primary);
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
   font-weight: 500;
 }
 
 .track {
   display: block;
-  height: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
+  height: 2px;
+  border-radius: 0;
+  background: var(--color-edge);
   overflow: hidden;
 }
 
 .fill {
   display: block;
   height: 100%;
-  border-radius: var(--radius-pill);
+  border-radius: 0;
   background: var(--accent-primary);
   transition: width var(--dur-base) var(--ease-out);
 }

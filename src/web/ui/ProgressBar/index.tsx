@@ -23,7 +23,6 @@ export function ProgressBar({
     status === 'done' ? styles.done : '',
     status === 'error' ? styles.error : '',
     status === 'paused' ? styles.paused : '',
-    indeterminate ? styles.indeterminate : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -40,8 +39,9 @@ export function ProgressBar({
       >
         <div
           className={[styles.fill, cls].filter(Boolean).join(' ')}
-          style={indeterminate ? undefined : {width: `${clamped}%`}}
+          style={{width: `${indeterminate ? 0 : clamped}%`}}
         />
+        {indeterminate ? <div className={styles.stripe} aria-hidden="true" /> : null}
       </div>
       {showLabel ? <span className={styles.label}>{indeterminate ? t('common.preparing') : `${clamped}%`}</span> : null}
     </div>

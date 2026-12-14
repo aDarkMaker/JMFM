@@ -135,10 +135,13 @@ async function inspectItem(
     if (!IMAGE_EXT_SET.has(ext)) return true;
     return (ext === 'jpeg' ? 'jpg' : ext) === want;
   };
+  // A zero/missing pageCount means the album was recorded without pages (the
+  // "cover only" failure), so it is a pages defect even when the dir exists.
   if (
-    item.pageCount != null &&
-    item.pageCount > 0 &&
-    (pageFiles.length !== item.pageCount || pageFiles.some((e) => !formatOk(e.name)))
+    item.pageCount == null ||
+    item.pageCount <= 0 ||
+    pageFiles.length !== item.pageCount ||
+    pageFiles.some((e) => !formatOk(e.name))
   ) {
     defects.push({kind: 'pages'});
   }
@@ -213,6 +216,13 @@ export async function repairItem(
     pagesAdded = Math.max(0, items.length - pageFiles.length);
     done.push('pages');
   }
+  // Always record the real page total: a persisted 0 is what hid the defect.
+  if (item.pageCount !== items.length) {
+    item.pageCount = items.length;
+    if (!done.includes('pages')) {
+      done.push('pages');
+    }
+  }
 
   if (!item.coverPath || !(await pathExists(item.coverPath, treeUri, downloadPath))) {
     const cover = await downloadCover(http, runtime.fs, item.albumId, item.filePath);
@@ -227,7 +237,6 @@ export async function repairItem(
     item.tags = album.tags;
     item.title = album.name;
     item.author = album.author;
-    item.pageCount = items.length;
     done.push('metadata');
   }
 

@@ -69,7 +69,10 @@ function AlbumDetailSkeleton() {
           <Skeleton height={10} width="40%" radius="pill" />
         </div>
       </div>
-      <Skeleton height={44} radius="pill" />
+      <div className={styles.detailActions}>
+        <Skeleton height="var(--control-2xl)" radius="md" className={styles.detailActionPrimary} />
+        <Skeleton height="var(--control-2xl)" radius="md" className={styles.detailActionSecondary} />
+      </div>
       <Skeleton height={10} width="60%" radius="pill" />
       {Array.from({length: 5}, (_, i) => (
         <Skeleton key={i} height={40} />

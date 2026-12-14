@@ -1,0 +1,9 @@
+/* Layout-neutral: the wrapper must not become a flex item with its own height
+   inside a column screen, or fixed empty blocks lose their 240px floor. */
+.swap {
+  display: contents;
+}
+
+.swap > * {
+  animation: content-swap-in var(--dur-quick) var(--ease-out);
+}

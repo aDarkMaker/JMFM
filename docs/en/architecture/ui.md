@@ -67,15 +67,21 @@ flowchart LR
 
 - **Home**: sections top to bottom are topbar (brand + search) → hero (weekly spotlight) → continue reading → daily grid → popularity Top 8 → recent updates (relative time) → category chips. Everything derives from existing stores, no new endpoints: the hero is the highest `likesCount` pick, the ranking reuses `useBrowseStore.hot`, and updates are `useDailyStore.albums` sorted by `updateAt`. Picks still come from `buildRecommendations` (whitelist → favorite tags → time-tiered fill) and stay cached per day with dismiss / refresh.
 - **Library**: lists downloaded albums with search and four category filters (all / favorite / downloaded / recent); supports favorite, delete and open. Delete uses `ConfirmDialog`. Search uses `shared/SearchBar` (capsule) and is geometry-identical to the tasks ID field, sitting `--space-3` below the header.
-- **Tasks**: download queue with live progress, pause / resume / delete; albums serialized via `queue.ts`; done tasks leave after 3s with a Web Animations height collapse; card is left-aligned title + status badge (no check icon). The ID field at the top is the `ui/Input` capsule variant, sharing the library search metrics.
-- **Reader**: direct image reading (`image-reader.tsx` + `image-loader.ts`): scroll window ±1/+3, horizontal three-slide track. `ReaderScreen` is lazy-loaded via `React.lazy`.
-- **Settings**: theme, reading mode, download path (with SAF directory grant), proxy toggle; grouped as display / download / network / content filter / general, all rendered with `ui/ListGroup` cards; **General → Repair files** scans and backfills missing pages and covers with an always-visible progress bar and queue hint (survives tab switches); **Check for updates** download progress lives in `useUpdateStore`, so it stays visible after leaving and returning.
+- **Tasks**: tasks render in status groups — active, paused/failed, and completed (last group collapsed by default). Each card is a 44×58 cover thumbnail, title, status pill, percentage, progress track and `n/m pages · c/t chapters · speed/ETA`; the primary button follows state (pause / resume / retry), while details, copy-ID and delete live behind a "more" `ui/Sheet`. Speed is an EMA (0.35 weight) over `updateProgress` timestamps and decays to zero after 4s, so the readout does not jitter per page. Concurrency is driven into `queue.ts` by the `autoDownloadBudget()` device tier; "resume all" calls `resumeAllTasks()` so tasks genuinely re-enqueue, "pause all" clears the pending queue and drops the foreground-service notification; done tasks collapse away after 3s via a Web Animations height animation. The list persists to `jmf.download.tasks` (a `STORAGE_VERSION` envelope) and `running`/`pending` are downgraded to `paused` on startup.
+- **Reader**: direct image reading (`image-reader.tsx` + `image-loader.ts`): scroll window ±1/+3, horizontal three-slide track; `is-ready` class writes are batched inside `requestAnimationFrame` so a scroll that lands several pages at once does not interleave with layout. `ReaderScreen` is lazy-loaded via `React.lazy`.
+- **Settings**: six `ui/ListGroup` cards (`01` display / `02` download / `03` network / `04` background / `05` content filter / `06` general) with a sticky chip index bar that anchor-scrolls to each card via the `ListGroup` `id` prop. **04 Background** holds the background-download toggle and the battery-optimization exemption entry; **06 General → Repair files** scans and backfills missing pages and covers with an always-visible progress bar and queue hint (survives tab switches); **Check for updates** download progress lives in `useUpdateStore`, so it stays visible after leaving and returning.
+
+## Tab keep-alive
+
+- Every visited tab stays mounted (`useTabKeepAlive`); the first visit is pre-mounted during idle time via `requestIdleCallback`, moving the mount cost out of the switch animation.
+- Inactive panes use `hidden` + `inert` + `visibility:hidden` and remain in the render tree — **never `display:none`**, which makes the WebView drop decoded cover bitmaps and re-decode the whole screen (the white flash) on the next switch.
+- Scroll offsets are recorded per pane and restored when the tab becomes active again.
 
 ## Cover preload
 
 ```mermaid
 flowchart LR
-    app[App mount] --> sub[subscribe library]
+    app[App mount] --> sub[subscribe library/daily/browse]
     sub --> preload[preloadCovers]
     preload --> uri[resolveCoverSrc cache]
     uri --> decode[Image decode]
@@ -83,8 +89,9 @@ flowchart LR
     hook --> card[AlbumCard]
 ```
 
-- `src/web/library/coverCache.ts`: URI cache + inflight dedupe + `preloadCovers`.
-- Warmed for the first 8 covers on app start / library change (the rest are lazy), and immediately after insert, so tab switches do not jump from cover loads.
+- `src/web/library/coverCache.ts`: local SAF/Documents URI cache + inflight dedupe + `preloadCovers`.
+- Remote covers (`https://cdn.../media/albums/{id}_3x4.jpg`) go straight to `<img>`: the CDN returns `max-age: 1y`, so the browser HTTP cache is already sufficient and a blob layer would only add a second first-load fetch.
+- App start warms the first 8 covers of library / daily / hot, plus one more pass when the library tab activates (a cache hit costs nothing). Remote covers therefore skip `<img loading="lazy">` — artwork inside a kept-alive pane must stay hot.
 
 ## Library repair
 
@@ -131,13 +138,59 @@ flowchart TD
 
 ## Style system
 
-`src/web/theme/index.css` has two layers: **primitives** (`--c-ink-*`, `--c-coral-*`, `--c-jade/amber/rose`, `--c-tint-*`) and **semantic** roles (`--surface-*`, `--ink-*`, `--accent-*`, `--cover-*`, `--color-edge`, `--hairline`, `--scrim(-weak)`, `--radius-*`, `--shadow-1/2/3`, `--dur-*`, `--ease-*`).
+`src/web/theme/index.css` has two layers: **primitives** (`--c-ink-*` graphite ramp, `--c-ember-*`, `--c-jade/amber/rose`, `--c-tint-*`) and **semantic** roles (`--surface-*`, `--ink-*`, `--accent-*`, `--cover-*`, `--color-edge(-strong)`, `--hairline`, `--scrim(-weak)`, `--radius-*`, `--shadow-1/2/3`, `--grad-hairline`, `--dur-*`, `--ease-*`).
 
 - **Dark first**: `:root` is the dark semantic set; `[data-theme='light']` only rebinds primitives/aliases, component selectors never change. `src/data/settings.ts` defaults to `theme: 'dark'`.
 - Component CSS references semantic tokens only; no raw hex or `rgba()`. Covers use `--cover-tint-1..6` with `--cover-scrim` / `--cover-scrim-full` gradients.
 - Component styles live in `*.module.css` next to the component, enforced by `scripts/check-tokens.ts`: raw colors, non-token `padding/margin/gap`, and `calc(var(--z-*) ± N)` fail the build; `/* token-ignore: reason */` allowlists an exception.
 - The only global CSS is `styles/fonts.css` (`@font-face`) and `styles/shell.css`; the latter may only contain classes touched by JS: `.app`, `.app-content`, `.app-screen`, `.app-tabbar`, `.app-empty(-fixed)`, `.sticky-chrome`, `.tab-pane(-inner)`, `.tab-item`, `.tab-icon`, `.tab-label`, `.nav-layer`, `.nav-screen`, `.nav-scroll`, `.chrome-hidden`, `.is-pulling`, `.is-search-locked`, `.keyboard-open`, `.is-active`, `.is-covered`, `.is-closing`, `.is-search`, `.is-switching`, `.nav-open`, validated by `scripts/check-ui.ts`.
-- `--ease-emphasized` plus the `--dur-*` steps drive nav, tab and card motion; `prefers-reduced-motion` collapses durations to 1ms.
+- `--ease-emphasized` plus the `--dur-*` steps drive nav, tab and card motion; `prefers-reduced-motion` collapses every `--dur-*` to `1ms` so new motion inherits it automatically.
+
+### Motion language
+
+One rule: **travel is `transform`, fade is `opacity`/color**. Do not animate `width`/`height`/`top`/`left` (the only exceptions are the ProgressBar fill and the Segmented indicator width — both are absolutely positioned single boxes). All timing comes from tokens.
+
+| Interaction | Motion | Tokens |
+| --- | --- | --- |
+| Tab switch (pane enter) | 6px up + fade; `data-enter` only on the newly active pane, never on cold start | `--dur-base` / `--ease-out` |
+| In-screen content swap | 4px up + fade; remount via `ContentSwap` / status key | `--dur-quick` / `--ease-out` |
+| Nav push/pop | Full-screen slide; key by entry so detail→detail replays | `--dur-slow` / `--dur-snappy` |
+| Segmented indicator | Shared pill `translate3d`; no slide-from-zero on mount | `--dur-pop` / `--ease-emphasized` |
+| Switch / Checkbox / Radio | Knob `transform`; tick/dot `tick-in` | `--dur-base`·`--dur-fast` |
+| Button / IconButton / Fab press | Edge/fill + light scale; tab buttons stay flat | `--dur-fast` |
+
+Deliberately not animated: tab-button scale, per-card grid stagger, pull-to-refresh path, scroll-path shadows/filters.
+
+### Forge design language
+
+The UI follows the industrial dark language of the [Uiverse Forge UI Kit](https://uiverse.io/ui-kits/forge); every token and primitive appearance was rewritten. Five rules: **graphite ground, ember ignition, hard edges, right angles, monospace labels.**
+
+| Aspect | Rule |
+| --- | --- |
+| Canvas | `--c-ink-850 #0b0b0c` canvas, `--c-ink-800 #1b1b1e` cards, `--c-ink-550 #2f2f34` strong edge |
+| Accent | `--c-ember-500 #f65a1a` only for emphasis and active states; `--c-ember-halo rgba(246,90,26,.24)` fills the focus ring |
+| Radii | `--radius-sm 2px` (checkbox/badge), `--radius-md 4px` (button/input/card), `--radius-lg 6px` (overlays); `--radius-pill` is avatar and red dot only |
+| Edges | 1px `--color-edge`; depth comes from `--shadow-1/2/3` as `inset 0 1px 0 rgba(255,255,255,.03)` plus a very light drop, not soft shadows |
+| Labels | `--font-label` (mono) + `--text-label 11px` + `--tracking-label .12em` + uppercase for section headers, component meta and status pills |
+| Indexing | `01` / `02` as layout index: `Card` spec header, `SectionHeader.index`, `ListGroup.index`, home hero bar |
+| Focus | `--focus-ring: 0 0 0 2px var(--c-ember-halo)`; pressed states swap edge/fill only, never `scale()` |
+| Contrast | Raw ember reads only 3.0:1 on the light canvas, so `--accent-text` (`#b83c0a` in light) carries ember text; anything sitting on an ember fill uses `--accent-contrast` (dark ink, 5.6:1) instead of flipping to white; cover chrome uses `--scrim-chrome` + `--ink-on-cover` rather than the 35% `--scrim-weak` |
+| Touch | Cover corners render at 32px and checkboxes at 18px, both padded to a 44px hit area with `::after`, so visual scale stays on spec |
+
+**Mapping the 8 Forge prototypes onto components**
+
+| Prototype | Implementation |
+| --- | --- |
+| Forge Primary Action Button | `ui/Button`: 40px tall, uppercase, `primary` ember fill / `secondary` transparent with 1px edge / `danger` ember-red edge |
+| Pipeline Input Field | `ui/Input` + `ui/Select`: slate fill with 1px edge, focus flips to ember edge plus halo |
+| Ember Checkbox | `ui/Checkbox`: 18px, 2px radius, `clip-path` tick; `ui/Radio` squares its indicator to match |
+| Auto-Build Toggle | `ui/Switch`: 40×22 capsule, ember track when on, ink thumb |
+| Spec Panel Card | `ui/Card`: optional `index` / `title` / `status`, hairline header bar with an index chip |
+| Console Tab Row | `ui/Tabs` (`underline`) + `ui/Segmented` + bottom tabbar: mono uppercase with a 2px ember underline |
+| Ember Pulse Loader | `ui/Spinner`: five staggered vertical bars, static under `prefers-reduced-motion` |
+| Mono Pagination | 22–28px square chips (`ui/Chip` / `ui/Badge`), ember fill when active |
+
+The light theme is a second value set for the same token names (`#f7f6f4` canvas, `#ffffff` cards, `#e2e0dc` edges) with ember unchanged, so no component selector needed a fork.
 
 ### UI kit `src/web/ui/`
 
@@ -147,7 +200,7 @@ flowchart TD
 | --- | --- |
 | Actions | `Button` (primary / secondary / ghost / danger × sm / md / lg), `IconButton` (`label` required), `Fab` |
 | Inputs | `Input` (default / capsule / flat / borderless), `Switch`, `Checkbox`, `RadioGroup`, `Slider`, `Select`, `DatePicker` |
-| Display | `Card`, `ListGroup`, `ListTile` (card / plain), `SectionHeader`, `Chip` + `ChipRow`, `Segmented`, `Tabs` + `AnimatedTabs`, `Badge` + `RedDot`, `Avatar`, `Divider`, `Spinner`, `ProgressBar`, `Skeleton` + `SkeletonText`, `EmptyState`, `AutoWidthText`, `ReadMoreText` |
+| Display | `Card` (optional spec header `index`/`title`/`status`), `ListGroup` (optional `index`), `ListTile` (card / plain), `SectionHeader` (optional `index`), `Chip` + `ChipRow`, `Segmented`, `Tabs` + `AnimatedTabs` (`TabItem.index`), `Badge` + `RedDot`, `Avatar`, `Divider`, `Spinner` (Ember Pulse), `ProgressBar` (2px track), `Skeleton` + `SkeletonText`, `EmptyState`, `AutoWidthText`, `ReadMoreText` |
 | Overlays | `NavBar`, `Sheet`, `Dialog`, `ConfirmDialog`, `ToastHost` + `showToast`, `Tooltip`, `ImagePreview` |
 
 ### Settings groups
@@ -156,14 +209,15 @@ Settings use one grouped-card pattern: `ui/ListGroup` renders a `--surface-card`
 
 - Rows inside a card are always `ListTile variant="plain"`: no own surface or shadow, and the pressed state uses `--surface-sunken` instead of a scale transform.
 - Work blocks such as `.progress` are direct children too, so they inherit the separator and the `--space-4` inset.
-- Groups: display / download / network / content filter / general. `ConfirmDialog` renders outside `ListGroup` (same fragment) so `overflow: hidden` cannot clip it.
+- Groups: display / download / network / content filter / general, each numbered (`01`–`05`) via `ListGroup.index`. `ConfirmDialog` renders outside `ListGroup` (same fragment) so `overflow: hidden` cannot clip it.
+- Download group holds the download path and a read-only "albums at once" readout. The number comes from the `autoDownloadBudget()` device tier and is not user-editable, so a low-end phone cannot be pushed into 3 parallel albums.
 
 ### Single input source
 
-`ui/Input` is the only field base, with four variants: `default` (sunken + `--radius-md`), `capsule` (raised + pill + `--shadow-1`), `flat` (sunken + pill + `--control-xl`, used by nav bars and the home top bar) and `borderless`.
+`ui/Input` is the only field base; all four variants share the Forge field look (`--surface-card` fill, 1px `--color-edge`, `--radius-md`, ember edge + halo on focus): `default`, `capsule` (legacy name, now shaped like `default`), `flat` (`--surface-sunken`, `--control-xl` tall, used by nav bars and the home top bar) and `borderless`.
 
 - `shared/SearchBar` no longer owns input metrics; it composes `ui/Input` — `default` maps to `capsule`, `nav` / `home` map to `flat` — and only supplies host layout plus the home expanded outline.
-- The library search field and the tasks ID field are therefore identical (same `--control-2xl` height, pill radius, `--space-4` inset), and both sit `--space-3` below their section header (`SectionHeader`'s `--space-2` bottom plus the page container's `--space-3` top).
+- The library search field and the tasks ID field are therefore identical (same `--control-2xl` height, 4px radius, `--space-4` inset), and both sit `--space-3` below their section header (`SectionHeader`'s `--space-2` bottom plus the page container's `--space-3` top).
 - `Input` forwards its ref to the native `<input>`; `focusRing={false}` lets a caller draw its own focus affordance.
 
 ### Release notes rendering
@@ -235,7 +289,7 @@ src/web/
   reader/                 # image-doc / image-loader / image-reader (+ engine.css)
   stores/                 # zustand stores (incl. storage-version.ts)
   styles/                 # fonts.css / shell.css
-  theme/                  # Cirrus tokens (CSS variables)
+  theme/                  # Forge tokens (CSS variables)
   util/                   # cacheRegistry (cache invalidation registry)
   App.tsx                 # tab switching + cover warm + lazy Reader + UpdatePrompt
   main.tsx                # createRoot entry, wrapped in AppErrorBoundary

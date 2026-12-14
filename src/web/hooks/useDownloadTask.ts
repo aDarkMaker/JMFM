@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {useCallback, useEffect} from 'react';
 import type {DownloadEvent} from '@/core/download';
 import { DownloadService, isCanceledError} from '@/core/download';
 import {ApiClient} from '@/core/api';
@@ -9,9 +9,19 @@ import {useDownloadStore} from '@/web/stores/download';
 import type { AlbumInfo} from '@/web/library/saveToLibrary';
 import {saveToLibrary} from '@/web/library/saveToLibrary';
 import {useLibraryStore} from '@/web/stores/library';
-import {enqueueDownload, abortDownload, isDownloadAborted, clearDownloadAborted} from '@/web/download/queue';
+import {
+  enqueueDownload,
+  abortDownload,
+  isDownloadAborted,
+  clearDownloadAborted,
+  clearQueue,
+  isRunning,
+  setQueueConcurrency,
+} from '@/web/download/queue';
 import {cleanupTaskFiles} from '@/web/download/taskCleanup';
+import {syncKeepAlive, stopKeepAlive} from '@/web/download/keepAlive';
 import {uid} from '@/web/library/uid';
+import {autoDownloadBudget, readDeviceProfile} from '@/web/download/autoConcurrency';
 import {formatTaskError} from '@/web/util/formatTaskError';
 
 export function useDownloadTask() {
@@ -22,6 +32,11 @@ export function useDownloadTask() {
   const imageThreads = useSettingsStore((s) => s.settings.imageThreads);
   const imageFormat = useSettingsStore((s) => s.settings.imageFormat);
 
+  useEffect(() => {
+    // Album parallelism is a device capability, not a preference: never ask.
+    setQueueConcurrency(autoDownloadBudget(readDeviceProfile()).albums);
+  }, []);
+
   const runTask = useCallback(
     async (taskId: string) => {
       const http = createHttpClient({
@@ -30,12 +45,14 @@ export function useDownloadTask() {
       });
       const runtime = createDownloadRuntime(useSettingsStore.getState().settings);
       const source = new ApiClient(http);
+      const budget = autoDownloadBudget(readDeviceProfile());
+      const pageThreads = imageThreads > 0 ? imageThreads : budget.pageThreads;
       const service = new DownloadService({
         http,
         source,
         runtime,
         downloadPath,
-        concurrency: imageThreads || undefined,
+        concurrency: pageThreads,
         cpuCount: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4,
         imageFormat: imageFormat === 'webp' ? 'webp' : 'jpg',
       });
@@ -58,7 +75,7 @@ export function useDownloadTask() {
         const albumDir = await service.downloadAlbum(
           albumId,
           (e: DownloadEvent) => {
-            if (isDownloadAborted(taskId)) {
+            if (isDownloadAborted(taskId) || controller.paused) {
               controller.cancel();
               return;
             }
@@ -71,12 +88,17 @@ export function useDownloadTask() {
             } else if (e.type === 'image') {
               albumTotal = e.albumTotal;
               useDownloadStore.getState().updateProgress(taskId, e.albumDone, e.albumTotal);
+              // Foreground service follows the album-level page counter.
+              syncKeepAlive({done: e.albumDone, total: e.albumTotal});
             }
           },
           {controller}
         );
+        if (controller.paused || isDownloadAborted(taskId)) {
+          return;
+        }
         useDownloadStore.getState().setStatus(taskId, 'done');
-        if (albumInfo && !isDownloadAborted(taskId)) {
+        if (albumInfo && albumTotal > 0) {
           await saveToLibrary(
             albumId,
             albumInfo,
@@ -90,7 +112,11 @@ export function useDownloadTask() {
       } catch (err) {
         if (isCanceledError(err)) {
           if (!isDownloadAborted(taskId)) {
-            useDownloadStore.getState().setStatus(taskId, 'paused');
+            const current = useDownloadStore.getState().tasks.find((t) => t.id === taskId);
+            // cancel() already flips to paused; leave pending (resume-while-winding-down) alone.
+            if (current?.controller === controller && current.status === 'running') {
+              useDownloadStore.getState().setStatus(taskId, 'paused');
+            }
           }
         } else {
           useDownloadStore
@@ -103,6 +129,11 @@ export function useDownloadTask() {
         }
       } finally {
         clearDownloadAborted(taskId);
+        syncKeepAlive(null);
+        const current = useDownloadStore.getState().tasks.find((t) => t.id === taskId);
+        if (current?.status === 'pending') {
+          enqueueDownload(taskId, () => runTask(taskId));
+        }
       }
     },
     [downloadPath, proxyEnabled, proxy, retryTimes, imageThreads, imageFormat]
@@ -112,14 +143,44 @@ export function useDownloadTask() {
     (taskId: string) => {
       const task = useDownloadStore.getState().tasks.find((t) => t.id === taskId);
       if (!task || task.status === 'running' || task.status === 'done') return;
-      enqueueDownload(taskId, () => runTask(taskId));
+      const enqueued = enqueueDownload(taskId, () => runTask(taskId));
+      // Prior runner may still hold the queue slot while cancel settles; mark pending
+      // so its finally re-enqueues a clean parse/download pass.
+      if (!enqueued && isRunning(taskId)) {
+        useDownloadStore.getState().setStatus(taskId, 'pending');
+      }
     },
     [runTask]
   );
 
+  /** Restart every paused/errored task by actually re-queueing it. */
+  const resumeAllTasks = useCallback((): number => {
+    const paused = useDownloadStore
+      .getState()
+      .tasks.filter((t) => t.status === 'paused' || t.status === 'error');
+    if (paused.length === 0) return 0;
+    useDownloadStore.getState().resumeAll();
+    let count = 0;
+    for (const task of paused) {
+      enqueueDownload(task.id, () => runTask(task.id));
+      count += 1;
+    }
+    return count;
+  }, [runTask]);
+
+  /** Pause everything: cancel running controllers and drop the pending queue. */
+  const pauseAllTasks = useCallback((): void => {
+    useDownloadStore.getState().pauseAll();
+    clearQueue();
+    stopKeepAlive();
+  }, []);
+
   const cancel = useCallback((taskId: string) => {
     const task = useDownloadStore.getState().tasks.find((t) => t.id === taskId);
-    task?.controller?.cancel();
+    if (!task || (task.status !== 'running' && task.status !== 'pending')) return;
+    task.controller?.cancel();
+    // Flip UI in the same tick; the runner exits on the next cancel check.
+    useDownloadStore.getState().setStatus(taskId, 'paused');
   }, []);
 
   const removeTask = useCallback((taskId: string) => {
@@ -190,5 +251,13 @@ export function useDownloadTask() {
     [startDownload]
   );
 
-  return {startDownload, cancel, removeTask, enqueueAlbum, enqueueAlbumsForRepair};
+  return {
+    startDownload,
+    cancel,
+    removeTask,
+    enqueueAlbum,
+    enqueueAlbumsForRepair,
+    resumeAllTasks,
+    pauseAllTasks,
+  };
 }

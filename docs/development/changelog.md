@@ -1,5 +1,32 @@
 # 开发日志
 
+## 2026-12-14（一）
+
+### 3.10.0 切页零重载 + 后台下载 + 搜索/阅读提速
+
+- **切页白闪根因**：`.tab-pane[hidden] { display: none }` 让 WebView 丢弃已解码的封面位图，回到该 Tab 时整屏 `<img>` 重新请求 + 重解码；同时 `useTabKeepAlive` 只在点击后才挂载，首切把整个挂载成本压在切换动画上。改为「访问过就不卸载」，未激活面板用 `hidden` + `inert` + `visibility:hidden`（仍在渲染树、仍占位、不接受交互），首帧后用 `requestIdleCallback` 预挂载其余三个 pane，并按 pane 记录/恢复滚动位置。
+- **封面管线**：`peekCoverSrc` 对远程封面直接回 URL（不置 `null`），`useCoverSrc` 遇到 `https:` 立即出图不下发解析；`Poster` 的重置 effect 从 `[coverPath, title, src]` 收窄为 `[coverPath]`，`key` 也不再带 `src`——缓存换代不再把已上屏的图闪回 `opacity:0`。实测 CDN 返回 `cache-control: max-age=315360000`，因此**没有**再包一层 blob 缓存：多一次 fetch 而拿不到额外收益。去掉 `loading="lazy"`，改 `fetchPriority="low"`。预热范围从「库前 8 张」扩到「库 / 今日推荐 / 热门」各前 8 张。
+- **后台下载**：新增 `DownloadKeepAliveService`（`foregroundServiceType="dataSync"`、`START_STICKY`、常驻 `IMPORTANCE_LOW` 静音通知）与 `DownloadKeepAlivePlugin`（`start/update/stop` + 6h `PARTIAL_WAKE_LOCK` + 电池优化豁免查询/申请），清单补 5 项权限、R8 补 keep。Web 侧 `keepAlive.ts` 按 1s 节流同步进度，队列排空或「全部暂停」即 `stop`；`useDownloadKeeper` 监听 `appStateChange`，回前台把「标 running 但 runner 已死」的任务退回 `paused` 再入队。设置页新增「04 后台任务」组。
+- **搜索**：`DEBOUNCE_MS` 650 → 260 且抽成 `useDebouncedSearch`（两个搜索入口共用，`<2` 字符早退）；新增 `searchCache`（`关键词\x00分类\x00排序\x00页` → `FeedSlice`，LRU 12 / TTL 10min，命中即刻出结果并后台 revalidate），`setOrder` / `setCategory` 命中缓存直接切切片。空态接 `useBrowseStore().blocks` 做标签建议。
+- **在线阅读**：`online-doc` 缓存 2 → 6 话；新增 `prefetchOnlinePages`（3 并发）在滚动窗口边缘预取 `SCROLL_FRONT + 1` 页；`openOnline` 打开阅读器前预热首屏 3 页；`image-loader` 的 `is-ready` 置位改 `requestAnimationFrame` 合批。
+- **任务卡片**：按状态分三组（已完成默认折叠），卡片 44×58 封面 + 状态胶囊 + 百分比 + `n/m 页 · c/t 章 · 速度/剩余`；速度用 0.35 权重 EMA，4s 无更新归零。详情 / 复制 ID / 删除收进「更多」Sheet。
+- **设置页**：重排为 6 组（01 显示 / 02 下载 / 03 网络 / 04 后台任务 / 05 内容过滤 / 06 通用），顶部粘性 `Chip` 索引条经 `ListGroup` 的 `id` 锚点滚动。
+- **并发按机型自适应**：新增 `src/web/download/autoConcurrency.ts` 的 `autoDownloadBudget()`，按 `navigator.hardwareConcurrency` / `deviceMemory` / `saveData` 给出 `{albums, pageThreads}`——旗舰 3 本、中端 2 本、低内存 1 本，并强制 `albums × pageThreads ≤ 24`，杜绝手选 3 本把低端机打爆。设置页「同时下载本数」从 `Segmented` 改成只读档位展示，副标题压缩为「并行下载」。
+- **dev:web 可联调**：`scripts/dev-web.ts` 增 `/__proxy`，主机白名单由 `app-config.json` 的 `domains` 派生（+ `*.bytepluses.com`），转发时剔除 `origin` / `referer` / `sec-fetch-*` 等，保留鉴权头；`fetch-once` 与封面取图统一走 `applyDevProxy`，仅 `http:` + 3000/3001 端口触发。
+- **验证**：`bun run lint && bun run typecheck && bun test && bun run check` 全绿（269 用例 / 32 文件，新增 `searchCache` 5 例、`dev-proxy` 6 例与 `autoConcurrency` 6 例）；浏览器实测四 Tab 常驻挂载、封面全量命中、`/__proxy` 直取 API 与 CDN 图片。
+
+## 2026-12-13（日）
+
+### 3.9.0 Forge 重构 + 下载 0 页修复 + 队列持久化
+
+- **Forge 设计语言**：全量改写 `theme/index.css` 令牌与 33 个 `ui/` 基础件外观。石墨阶画布（`#0b0b0c` / `#131315` / `#1b1b1e`）、ember 橙（`#f65a1a`，halo `rgba(246,90,26,.24)`）作唯一强调色、圆角压到 2/4/6px、`--shadow-1/2/3` 换成 `inset 0 1px 0 rgba(255,255,255,.03)` 内高光而非柔投影、新增 `--font-label` + `--text-label 11px` + `--tracking-label .12em` 作等宽大写微标签。浅色主题按同名 token 派生（`#f7f6f4` 画布、`#fff` 卡片、`#e2e0dc` 描边），ember 保持不变，组件选择器零改动。
+- **8 个原型落地**：Button（40px 大写实底/描边）、Input+Select（slate 底 + ember 焦点环）、Checkbox（18px `clip-path` 勾）与 Radio、Switch（40×22 ember 胶囊）、Card（可选 `index`/`title`/`status` 的 spec 顶栏）、Tabs/Segmented/tabbar（等宽大写 + 2px ember 下划线）、Spinner（Ember Pulse 5 竖条）、Chip/Badge（方角 22px）。页面层同步：首页 Hero 加 `01` spec 条、分区分 `02–05` 编号、任务行改 spec 行 + 详情 `Sheet`、设置分组 `01–05`、详情/搜索/阅读器标签统一等宽大写。按下态一律换描边/底色，删掉 `scale()` 弹性反馈。
+- **下载 0 页根因**：封面在 `saveToLibrary` 里写、页面之后才写，能拿到封面就说明 `downloadAlbum` 正常返回、`albumDone === 0`；即 `buildImageItems()` 产出空数组。`parsePhotoDetail` 只认 `Array.isArray(data.images)`，非数组形态直接静默成 0。改为 `parseImageList` 兼容数组 / 分隔字符串 / `{1:'00001.webp'}` 对象（键全数字时按数值排序），并重新接回 99547c5 删掉的 `synthImageItems` 兜底：`pageArr` 为空而 `totalPics > 0` 时按 `00001.jpg…` 合成整段序列。
+- **三道闸**：`DownloadService` 结束时 `albumTotal === 0 || albumDone === 0` 直接抛错并发 `error`（不再发 `done`）；`useDownloadTask` 加 `albumTotal > 0` 才 `saveToLibrary`；`writePageFile` 落盘后校验 `fs.size() >= MIN_FILE_BYTES`，失败删文件 + 清 `.tmp` + 重试一次。`repairLibrary` 把 `pageCount == null || <= 0` 判为 `pages` 缺陷并回写真实页数，历史零页专辑因此可被「修复文件」救回。
+- **队列 UX**：`resumeAll()` 之前只把状态改回 `pending`、从不入队，任务永远卡「等待中」。改为 `useDownloadTask.resumeAllTasks()` 逐个 `enqueueDownload`，`pauseAllTasks()` 同时 `clearQueue()`。任务列表持久化到 `jmf.download.tasks`（版本化信封，只在状态/标题/错误变化时防抖写入，逐页进度不进盘），启动时 `running/pending` 降级为 `paused`。新增 `settings.queueConcurrency`（1–3，默认 1）驱动 `queue.ts` 并发，设置页「02 下载」用 `Segmented` 切换。
+- **可读性与触控**：ember 本体在浅色画布只有 3.0:1，因此拆出 `--accent-text`（浅色 `#b83c0a`，5.3:1）专供 ember 文字；ember 实底上的字一律 `--accent-contrast`（暗 ink，5.6:1）而不是随主题翻白（3.3:1）。暗色 `--ink-secondary/tertiary` 各上调一阶（`#b9b9c0` / `#8b8b92`），修掉设置页说明文字 2.5:1 的问题。封面上的角标/标签改用 `--scrim-chrome`（72% 黑）+ `--ink-on-cover`，不再用扛不住亮色封面的 35% `--scrim-weak`；Hero 文字块补 62% 高的 `--cover-scrim-text` 渐变带。封面角标（32px）与 Checkbox（18px）用 `::after` 外扩到 44px 命中区，视觉尺寸不变。
+- **验证**：`bun run lint && bun run typecheck && bun test && bun run check` 全绿（251 用例 / 29 文件，新增 `parseImageList` / `synthImageItems` / 零页硬闸三组断言）；`bun run build` 产出 `dist/` 1.7M；`verify-download` 真机前回归 50 页 / 13.3MB，`verify-pages` 通过。
+
 ## 2026-11-12（四）
 
 ### 3.7.0 真机白屏修复

@@ -62,6 +62,8 @@ describe('download task state machine', () => {
     s.setController('t3', controller('t3'));
     s.pauseAll();
     expect(canceled).toEqual(['t1', 't2']);
+    const statuses = useDownloadStore.getState().tasks.map((t) => t.status);
+    expect(statuses).toEqual(['paused', 'paused', 'done']);
   });
 
   it('resumeAll flips paused tasks back to pending', () => {

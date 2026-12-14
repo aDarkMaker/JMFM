@@ -16,25 +16,17 @@
   padding: var(--space-6);
 }
 
-@keyframes empty-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .icon {
   font-size: 48px;
   opacity: 0.6;
 }
 
 .title {
-  font-size: var(--text-base);
+  font-family: var(--font-label);
+  font-size: var(--text-label-lg);
   font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   color: var(--ink-secondary);
 }
 

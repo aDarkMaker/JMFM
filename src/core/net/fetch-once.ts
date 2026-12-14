@@ -1,5 +1,6 @@
 import {REQUEST} from '@/core/constants';
 import type {FetchResult} from './http';
+import {applyDevProxy} from './dev-proxy';
 
 export function isRetryableStatus(status: number): boolean {
   return status >= 500 || status === 429;
@@ -23,7 +24,9 @@ export async function fetchOnce(
 ): Promise<FetchResult> {
   const signal = abortTimeout(timeoutMs);
   try {
-    const resp = await fetch(url, {
+    // Dev web only: the source API sends no CORS headers, so route through the
+    // local Bun server. In the Capacitor shell this is a no-op.
+    const resp = await fetch(applyDevProxy(url), {
       headers: headers as HeadersInit,
       ...(signal ? {signal} : {}),
     });

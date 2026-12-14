@@ -14,7 +14,8 @@ export interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-const CLOSE_MS = 160;
+/** Matches `.closing` exit (--dur-fast); a longer wait parks an overlay over the page. */
+const CLOSE_MS = 120;
 
 export function ConfirmDialog({
   open,

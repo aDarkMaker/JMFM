@@ -3,6 +3,8 @@
  *
  *  - Every `src/web/ui/<Name>/` must ship `index.tsx` and exactly one `*.module.css`.
  *  - `src/web/ui/index.ts` must re-export every UI directory.
+ *  - No `*.module.css` under `src/` may declare `@keyframes` (Bun hashes the
+ *    name without rewriting the `animation` shorthand, so it never binds).
  *  - Global CSS (`styles/*.css`) may only keep contract classes JS reaches by name.
  *  - Legacy bare class names from the pre-module era must not return to global CSS.
  *
@@ -18,6 +20,7 @@ const ROOT = join(import.meta.dir, '..');
 const UI_DIR = join(ROOT, 'src/web/ui');
 const UI_INDEX = join(UI_DIR, 'index.ts');
 const STYLES_DIR = join(ROOT, 'src/web/styles');
+const SRC_DIR = join(ROOT, 'src');
 
 /** Global classes addressable from JS (classList / template strings) or the shell. */
 const CONTRACT_CLASSES = new Set([
@@ -107,6 +110,36 @@ for (const name of dirs) {
 for (const match of indexSource.matchAll(/'@\/web\/ui\/([A-Za-z0-9]+)'/g)) {
   if (!dirs.includes(match[1])) {
     fail(`ui/index.ts exports missing directory ui/${match[1]}`);
+  }
+}
+
+/**
+ * Bun scopes `@keyframes` names in modules by hashing the declaration, but
+ * leaves the name inside `animation` untouched — so a module-local animation
+ * never binds and the failure is silent. Shared motion must live in the global
+ * theme stylesheet, where the name survives the build.
+ */
+function walkModuleCss(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, {withFileTypes: true})) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === 'node_modules') continue;
+      out.push(...walkModuleCss(full));
+    } else if (entry.name.endsWith('.module.css')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+for (const file of walkModuleCss(SRC_DIR)) {
+  const text = readFileSync(file, 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const match of text.matchAll(/@keyframes\s+([\w-]+)/g)) {
+    fail(
+      `${relative(ROOT, file)}: @keyframes ${match[1]} never binds in a build ` +
+        '(Bun hashes the name but not the animation shorthand) — move it to src/web/theme/index.css'
+    );
   }
 }
 

@@ -113,7 +113,7 @@ export function MaintenanceSection({imageFormat}: MaintenanceSectionProps) {
 
   return (
     <>
-      <ListGroup title={t('settings.general')}>
+      <ListGroup id="group-maintenance" index="06" title={t('settings.general')}>
         <ListTile
           variant="plain"
           icon="healing"

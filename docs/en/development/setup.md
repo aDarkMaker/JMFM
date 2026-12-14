@@ -32,7 +32,7 @@ bun install
 
 ```bash
 bash scripts/install-git-hooks.sh  # first clone: pre-commit gates + pre-push version bump
-bun run dev:web          # browser-only: Bun HTML server (HMR off for CSS Modules), page logs piped to the terminal
+bun run dev:web          # browser-only: Bun HTML server (HMR off for CSS Modules) with a built-in /__proxy that bypasses CORS
 bun run dev:android      # device → LAN dev server: cap run android -l (skips build)
 bun run dev:android:usb  # USB debugging: adb reverse tcp:3000 + localhost address
 bun run dev:apk          # debug APK with a LAN dev server baked in, no cable needed

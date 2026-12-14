@@ -7,6 +7,7 @@ import type {
 import {
   getImageDocMeta,
   loadImageDocMeta,
+  MissingPagesError,
   resolveImageSrcLazy
 } from './image-doc';
 import type {
@@ -15,6 +16,7 @@ import {
   getOnlineDocMeta,
   loadOnlineDocMeta,
   onlineDocKey,
+  prefetchOnlinePages,
   resolveOnlineSrc
 } from './online-doc';
 import {applyToImg} from './image-loader';
@@ -36,7 +38,8 @@ interface ImageReaderProps {
   startPage?: number;
   onPageChange: (p: number) => void;
   onReady: (total: number) => void;
-  onError: (e: string | null) => void;
+  /** `retryable` is false for structural failures the user cannot retry away. */
+  onError: (e: string | null, retryable?: boolean) => void;
 }
 
 const PAGE_GAP = 12;
@@ -49,6 +52,10 @@ const SWIPE_MIN = 48;
 
 function isLocalMeta(meta: ReaderDocMeta): meta is ImageDocMeta {
   return 'pagesDir' in meta;
+}
+
+function isOnlineMeta(meta: ReaderDocMeta): meta is OnlineDocMeta {
+  return !('pagesDir' in meta);
 }
 
 export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(function ImageReader(
@@ -131,10 +138,14 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
           ? resolveImageSrcLazy(meta, index)
           : Promise.resolve(undefined)
         : resolveOnlineSrc(meta, index);
-      void resolve.then((resolved) => {
-        if (!resolved || img.dataset.pageIndex !== String(index)) return;
-        applyToImg(img, resolved);
-      });
+      void resolve
+        .then((resolved) => {
+          if (!resolved || img.dataset.pageIndex !== String(index)) return;
+          applyToImg(img, resolved);
+        })
+        // A single vanished page must not surface as an unhandled rejection;
+        // the img keeps its loading state and the page just renders blank.
+        .catch(() => undefined);
     },
     [pageSrc]
   );
@@ -239,6 +250,11 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
         if (start === prev.start && end === prev.end) return;
       }
       patchScrollWindow(start, end);
+      // Online docs decode each page on demand; warm just past the window so
+      // scrolling lands on a ready bitmap rather than a spinner.
+      if (isOnlineMeta(meta)) {
+        prefetchOnlinePages(meta, end - 1, SCROLL_FRONT + 1);
+      }
     },
     [patchScrollWindow]
   );
@@ -463,7 +479,10 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       })
       .catch((e) => {
         if (alive) {
-          onErrorRef.current(e instanceof Error ? e.message : String(e));
+          onErrorRef.current(
+            e instanceof Error ? e.message : String(e),
+            !(e instanceof MissingPagesError) || e.retryable
+          );
         }
       });
     return () => {

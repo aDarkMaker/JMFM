@@ -32,7 +32,7 @@ bun install
 
 ```bash
 bash scripts/install-git-hooks.sh  # 首次 clone：启用 pre-commit 门禁与 push 前版本 bump 交互
-bun run dev:web          # 纯浏览器调试：Bun HTML server（HMR 关闭，刷新取改），终端回流页面日志
+bun run dev:web          # 纯浏览器调试：Bun HTML server（HMR 关闭，刷新取改），并内置 /__proxy 绕开 CORS
 bun run dev:android      # 真机连局域网 dev server：cap run android -l（跳过 build）
 bun run dev:android:usb  # USB 调试：adb reverse tcp:3000 + localhost 地址
 bun run dev:apk          # debug APK 内置局域网 dev server，装机免数据线

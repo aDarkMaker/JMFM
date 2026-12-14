@@ -4,6 +4,8 @@ import styles from './tabs.module.css';
 export interface TabItem<T extends string> {
   value: T;
   label: ReactNode;
+  /** Numeric spec prefix rendered before the label, e.g. "01". */
+  index?: string;
   disabled?: boolean;
 }
 
@@ -45,6 +47,11 @@ export function Tabs<T extends string>({
             className={[styles.tab, active ? styles.active : ''].filter(Boolean).join(' ')}
             onClick={() => onChange(item.value)}
           >
+            {item.index != null ? (
+              <span className={styles.index} aria-hidden="true">
+                {item.index}
+              </span>
+            ) : null}
             {item.label}
           </button>
         );

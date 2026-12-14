@@ -1,5 +1,6 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
+import {createPortal} from 'react-dom';
 import styles from './sheet.module.css';
 
 const CLOSE_MS = 200;
@@ -11,11 +12,30 @@ export interface SheetProps {
   children: ReactNode;
   /** Prevents backdrop/escape dismissal (destructive confirmation in flight). */
   locked?: boolean;
+  /** `card` centers a dialog-sized panel instead of docking a slab to the bottom. */
+  variant?: 'sheet' | 'card';
 }
 
-export function Sheet({open, onClose, title, children, locked = false}: SheetProps) {
+export function Sheet({
+  open,
+  onClose,
+  title,
+  children,
+  locked = false,
+  variant = 'sheet',
+}: SheetProps) {
   const [closing, setClosing] = useState(false);
   const [mounted, setMounted] = useState(open);
+  // Parent often nulls content in the same commit as open→false; freeze the last
+  // open frame so exit anim doesn't collapse to title-only height.
+  const lastTitle = useRef(title);
+  const lastChildren = useRef(children);
+  if (open) {
+    lastTitle.current = title;
+    lastChildren.current = children;
+  }
+  const shownTitle = lastTitle.current;
+  const shownChildren = lastChildren.current;
 
   useEffect(() => {
     if (open) {
@@ -24,6 +44,7 @@ export function Sheet({open, onClose, title, children, locked = false}: SheetPro
       return;
     }
     if (!mounted) return;
+    setClosing(true);
     const timer = setTimeout(() => {
       setMounted(false);
       setClosing(false);
@@ -48,23 +69,31 @@ export function Sheet({open, onClose, title, children, locked = false}: SheetPro
     onClose();
   };
 
-  return (
+  // Portaled to <body>: inside a tab pane the sheet would extend the pane's
+  // scroll box, so opening/closing it re-lays out the whole screen (the tab bar
+  // then appears to stutter).
+  const card = variant === 'card';
+
+  return createPortal(
     <div
-      className={[styles.overlay, closing ? styles.closing : ''].filter(Boolean).join(' ')}
+      className={[styles.overlay, card ? styles.cardOverlay : '', closing ? styles.closing : '']
+        .filter(Boolean)
+        .join(' ')}
       role="presentation"
       onClick={requestClose}
     >
       <div
-        className={styles.sheet}
+        className={[styles.sheet, card ? styles.card : ''].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={shownTitle}
         onClick={(e) => e.stopPropagation()}
       >
-        <span className={styles.handle} aria-hidden />
-        {title ? <span className={styles.title}>{title}</span> : null}
-        <div className={styles.body}>{children}</div>
+        {card ? null : <span className={styles.handle} aria-hidden />}
+        {shownTitle ? <span className={styles.title}>{shownTitle}</span> : null}
+        <div className={styles.body}>{shownChildren}</div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

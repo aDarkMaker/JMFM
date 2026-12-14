@@ -27,7 +27,8 @@ export function defaultScrambleId(raw: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : SCRAMBLE.SCRAMBLE_220980;
 }
 
-function coverUrlOf(albumId: number): string {
+/** CDN cover for an album id; the only cover source before any API response exists. */
+export function coverUrlOf(albumId: number): string {
   const cdns = config.domains.cdn;
   const domain = cdns[albumId % cdns.length];
   return `https://${domain}/media/albums/${albumId}_3x4.jpg`;
@@ -255,8 +256,38 @@ export function parseEpisodes(series: unknown): Episode[] {
   }));
 }
 
+/**
+ * `/chapter` returns the page list as an array, but degraded/limited responses
+ * have shipped it as a delimited string or a 1-based object map. Collapsing any
+ * of those to an empty array silently turns a whole album into "0 pages".
+ */
+export function parseImageList(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((v) => String(v)).filter((v) => v.length > 0);
+  }
+  if (typeof raw === 'string') {
+    return raw
+      .split(/[\s,|;]+/)
+      .map((v) => v.trim())
+      .filter((v) => v.length > 0);
+  }
+  if (raw && typeof raw === 'object') {
+    const entries = Object.entries(raw as Record<string, unknown>)
+      .filter(([, v]) => typeof v === 'string' && v.length > 0)
+      .map(([k, v]) => [Number(k), v as string] as const);
+    if (entries.length === 0) {
+      return [];
+    }
+    // Key order is not guaranteed for integer-like keys; sort numerically when
+    // every key parses, otherwise fall back to insertion order.
+    const numeric = entries.every(([k]) => Number.isFinite(k));
+    return (numeric ? entries.sort((a, b) => a[0] - b[0]) : entries).map(([, v]) => v);
+  }
+  return [];
+}
+
 export function parsePhotoDetail(data: Record<string, unknown>): PhotoDetail {
-  const images: string[] = Array.isArray(data.images) ? data.images : [];
+  const images = parseImageList(data.images);
   const id = Number(data.id);
   const cdns = config.domains.cdn;
   const domain = cdns[id % cdns.length];

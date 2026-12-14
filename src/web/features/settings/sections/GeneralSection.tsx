@@ -22,7 +22,7 @@ export interface GeneralSectionProps {
 
 export function GeneralSection({settings, update}: GeneralSectionProps) {
   return (
-    <ListGroup title={t('settings.display')}>
+    <ListGroup id="group-display" index="01" title={t('settings.display')}>
       <ListTile
         variant="plain"
         icon={settings.theme === 'dark' ? 'dark-mode' : 'light-mode'}

@@ -1,5 +1,7 @@
+/** Local page folder resolution: Filesystem (Documents) on web/native, SAF tree when configured. */
 import {Capacitor} from '@capacitor/core';
 import {Directory, Filesystem} from '@capacitor/filesystem';
+import {t} from '@/web/i18n';
 import {useSettingsStore} from '@/web/stores/settings';
 import {toSafRelativePath} from '@/core/fs/saf/safPaths';
 import {safGetEntryUri, safListDirectory} from '@/core/fs/saf/safStorage';
@@ -25,6 +27,19 @@ const SAF_PRELOAD_SRCS = 8;
 
 function isImageFile(name: string): boolean {
   return IMAGE_EXT_SET.has(extOf(name));
+}
+
+/** A gone or empty pages dir is a readable state, not a raw Filesystem exception. */
+export class MissingPagesError extends Error {
+  /** False on web preview, where downloads only ever live in an in-memory Map. */
+  readonly retryable: boolean;
+
+  constructor() {
+    // The message is already user-facing copy: the reader prints it verbatim.
+    super(Capacitor.isNativePlatform() ? t('reader.missingPages') : t('reader.webPreview'));
+    this.name = 'MissingPagesError';
+    this.retryable = Capacitor.isNativePlatform();
+  }
 }
 
 function sortByNumericName(a: string, b: string): number {
@@ -90,20 +105,31 @@ async function loadImageDocMetaUncached(pagesDir: string): Promise<ImageDocMeta>
   if (downloadTreeUri) {
     return loadSafImageDocMeta(pagesDir, downloadTreeUri, downloadPath);
   }
-  const [dir, uri] = await Promise.all([
-    Filesystem.readdir({
-      path: pagesDir,
-      directory: Directory.Documents,
-    }),
-    Filesystem.getUri({
-      path: pagesDir,
-      directory: Directory.Documents,
-    }),
-  ]);
+  let dir: Awaited<ReturnType<typeof Filesystem.readdir>>;
+  let uri: Awaited<ReturnType<typeof Filesystem.getUri>>;
+  try {
+    [dir, uri] = await Promise.all([
+      Filesystem.readdir({
+        path: pagesDir,
+        directory: Directory.Documents,
+      }),
+      Filesystem.getUri({
+        path: pagesDir,
+        directory: Directory.Documents,
+      }),
+    ]);
+  } catch {
+    // Web preview keeps downloads in memory only, so a reload wipes the folder;
+    // native sees the same shape after a partial download or an external cleanup.
+    throw new MissingPagesError();
+  }
   const files = dir.files
     .filter((f) => f.type === 'file' && isImageFile(f.name))
     .sort((a, b) => sortByNumericName(a.name, b.name))
     .map((f) => f.name);
+  if (files.length === 0) {
+    throw new MissingPagesError();
+  }
   const baseSrc = Capacitor.convertFileSrc(uri.uri);
   const entry: ImageDocMeta = {
     pagesDir,
@@ -123,17 +149,28 @@ async function loadSafImageDocMeta(
   downloadPath: string
 ): Promise<ImageDocMeta> {
   const rel = toSafRelativePath(pagesDir, downloadPath);
-  const entries = await safListDirectory(treeUri, rel);
+  let entries: Awaited<ReturnType<typeof safListDirectory>>;
+  try {
+    entries = await safListDirectory(treeUri, rel);
+  } catch {
+    throw new MissingPagesError();
+  }
   const files = entries
     .filter((e) => e.type === 'file' && isImageFile(e.name))
     .sort((a, b) => sortByNumericName(a.name, b.name))
     .map((e) => e.name);
+  if (files.length === 0) {
+    throw new MissingPagesError();
+  }
   const srcs = new Array<string | undefined>(files.length);
   const first = Math.min(SAF_PRELOAD_SRCS, files.length);
   await Promise.all(
     Array.from({length: first}, async (_, i) => {
-      const uri = await safGetEntryUri(treeUri, `${rel}/${files[i]}`);
-      srcs[i] = Capacitor.convertFileSrc(uri);
+      // One vanished page must not fail the whole album; the lazily resolved
+      // srcs retry per image and only that page shows its own error state.
+      srcs[i] = await safGetEntryUri(treeUri, `${rel}/${files[i]}`)
+        .then((uri) => Capacitor.convertFileSrc(uri))
+        .catch(() => undefined);
     })
   );
   const entry: ImageDocMeta = {

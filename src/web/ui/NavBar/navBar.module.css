@@ -22,8 +22,11 @@
 
 .title {
   flex: 1;
-  font-size: var(--text-base);
-  font-weight: 700;
+  font-family: var(--font-label);
+  font-size: var(--text-label-lg);
+  font-weight: 600;
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

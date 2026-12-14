@@ -2,7 +2,6 @@ import type {
   PagesContext} from './pages';
 import {
   CanceledError,
-  collectAlbumPages,
   downloadPages,
   isCanceledError,
 } from './pages';
@@ -46,7 +45,11 @@ export class DownloadService {
     let pagesStarted = false;
 
     try {
-      const {album} = await collectAlbumPages(source, albumId);
+      // getAlbum only — chapter photos are fetched in the loop below with cancel checks.
+      // collectAlbumPages prefetched every photo with no abort points, so 暂停 during
+      // 正在解析章节... could not stop until the whole album finished parsing.
+      this.checkCanceled(controller);
+      const album = await source.getAlbum(albumId);
       this.checkCanceled(controller);
       onEvent({
         type: 'album-parsed',
@@ -100,6 +103,13 @@ export class DownloadService {
       }
 
       this.checkCanceled(controller);
+      // A run that resolved zero pages is a failure, not a finished download:
+      // reporting success here is what let albums end up with a cover and no pages.
+      if (albumTotal === 0 || albumDone === 0) {
+        throw new Error(
+          `no pages resolved for album ${albumId} (${totalChapters} chapters)`
+        );
+      }
       onEvent({type: 'done', albumDir});
       return albumDir;
     } catch (e) {

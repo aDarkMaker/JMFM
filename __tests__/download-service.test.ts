@@ -223,6 +223,44 @@ describe('DownloadService end-to-end', () => {
     expect(events.some((e) => e.type === 'done')).toBe(false);
   });
 
+  it('cancels during album prepare before pages start', async () => {
+    const runtime = makeRuntime();
+    let releaseAlbum!: () => void;
+    const albumGate = new Promise<void>((resolve) => {
+      releaseAlbum = resolve;
+    });
+    const source: ContentSource = {
+      getAlbum: async () => {
+        await albumGate;
+        return album;
+      },
+      getPhoto: async (id) => makePhoto(id),
+      buildImageItems: (photo) => photo.pageArr.map((name, i) => createImageItem(photo, name, i)),
+    };
+    const service = new DownloadService({
+      http: makeHttp(),
+      source,
+      runtime,
+      downloadPath: '/downloads',
+      concurrency: 1,
+      cpuCount: 4,
+    });
+    const controller = {
+      paused: false,
+      cancel() {
+        this.paused = true;
+      },
+    };
+    const events: DownloadEvent[] = [];
+    const run = service.downloadAlbum(123, (e) => events.push(e), {controller});
+    controller.cancel();
+    releaseAlbum();
+    await expect(run).rejects.toThrow('canceled');
+    expect(events.some((e) => e.type === 'canceled')).toBe(true);
+    expect(events.some((e) => e.type === 'album-parsed')).toBe(false);
+    expect(runtime.calls.decode).toBe(0);
+  });
+
   it('isCanceledError detects cancellation', () => {
     const controller = {paused: true, cancel() {}};
     const service = new DownloadService({
@@ -237,5 +275,28 @@ describe('DownloadService end-to-end', () => {
       .catch((e) => {
         expect(isCanceledError(e)).toBe(true);
       });
+  });
+
+  it('fails instead of reporting success when a chapter resolves no pages', async () => {
+    const runtime = makeRuntime();
+    const source: ContentSource = {
+      getAlbum: async () => album,
+      getPhoto: async (id) => makePhoto(id),
+      // The "cover only" failure: chapters exist, page list comes back empty.
+      buildImageItems: () => [],
+    };
+    const service = new DownloadService({
+      http: makeHttp(),
+      source,
+      runtime,
+      downloadPath: '/downloads',
+    });
+
+    const events: DownloadEvent[] = [];
+    await expect(service.downloadAlbum(123, (e) => events.push(e))).rejects.toThrow(
+      'no pages resolved'
+    );
+    expect(events.some((e) => e.type === 'done')).toBe(false);
+    expect(events.some((e) => e.type === 'error')).toBe(true);
   });
 });

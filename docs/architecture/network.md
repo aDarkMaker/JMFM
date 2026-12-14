@@ -112,7 +112,16 @@ https://{cdn[photoId % len]}/media/photos/{photoId}/{fileName}
 
 `__tests__/feed.test.ts` 覆盖 chip 去重与分页合并；网络次数需按 `docs/development/verify.md` 手测冷启动 Network 面板确认。
 
-## 应用内更新
+## dev:web CORS 代理
+
+源站 API / CDN 不回 `Access-Control-Allow-Origin`，浏览器直连会被预检拦掉，`dev:web` 只剩空态。因此本地开发服务器自建一条同源转发：
+
+- `scripts/dev-web.ts` 增 `'/__proxy'` 路由：取 `?u=` 的绝对 URL，服务端 `fetch` 后原样回传 status / body / 非逐跳响应头。转发时**排除** `host`、`origin`、`referer`、`connection`、`content-length`、`accept-encoding`、`sec-fetch-*`，其余请求头（含 `Token`、`Tokenparam` 鉴权头与上游 `Accept`）保留。
+- 主机白名单由 `src/core/net/dev-proxy.ts` 的 `isAllowedProxyHost` 判定：`app-config.json` 的 `domains.api / cdn / html / fallbackCdn` 及其子域，外加域名发现桶 `*.bytepluses.com`。不在名单内返回 403，协议非 http(s) 返回 400。
+- `src/core/net/fetch-once.ts` 与封面取图统一经 `applyDevProxy(url)`：仅当 `location.protocol === 'http:'` 且端口为 `3000/3001` 时改写为 `/__proxy?u=…`。Capacitor（`https://localhost`）与 `file:` 构建完全不触发，运行时零代价。
+- 图片仍由 `<img src>` 直连（不受 CORS 限制），只有 `fetch` 类请求走代理。
+
+
 
 `src/core/update/` 负责版本检查与 APK 安装：
 

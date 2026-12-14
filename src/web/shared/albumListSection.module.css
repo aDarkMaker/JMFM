@@ -12,42 +12,31 @@
 }
 
 .list > :nth-child(2) {
-  animation-delay: 30ms;
+  animation-delay: var(--dur-step);
 }
 
 .list > :nth-child(3) {
-  animation-delay: 60ms;
+  animation-delay: calc(var(--dur-step) * 2);
 }
 
 .list > :nth-child(4) {
-  animation-delay: 90ms;
+  animation-delay: calc(var(--dur-step) * 3);
 }
 
 .list > :nth-child(5) {
-  animation-delay: 120ms;
+  animation-delay: calc(var(--dur-step) * 4);
 }
 
 .list > :nth-child(6) {
-  animation-delay: 150ms;
+  animation-delay: calc(var(--dur-step) * 5);
 }
 
 .list > :nth-child(7) {
-  animation-delay: 180ms;
+  animation-delay: calc(var(--dur-step) * 6);
 }
 
 .list > :nth-child(8) {
-  animation-delay: 210ms;
-}
-
-@keyframes row-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  animation-delay: calc(var(--dur-step) * 7);
 }
 
 @media (prefers-reduced-motion: reduce) {

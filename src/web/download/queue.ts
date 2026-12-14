@@ -3,11 +3,24 @@ interface QueuedTask {
   runner: () => Promise<void>;
 }
 
-const MAX_CONCURRENT = 1;
+const DEFAULT_CONCURRENCY = 1;
+const MAX_CONCURRENCY = 3;
+let concurrency = DEFAULT_CONCURRENCY;
 const queue: QueuedTask[] = [];
 const running = new Set<string>();
 const queued = new Set<string>();
 const aborted = new Set<string>();
+
+/** Callers pass a resolved 1–3 value; `0` (auto) is resolved upstream. */
+export function setQueueConcurrency(value: number): void {
+  if (!Number.isFinite(value)) return;
+  concurrency = Math.min(MAX_CONCURRENCY, Math.max(1, Math.trunc(value)));
+  pump();
+}
+
+export function getQueueConcurrency(): number {
+  return concurrency;
+}
 
 export function isDownloadAborted(id: string): boolean {
   return aborted.has(id);
@@ -26,8 +39,18 @@ export function clearDownloadAborted(id: string): void {
   aborted.delete(id);
 }
 
+/** Drops every queued (not yet running) entry; running tasks are cancelled by their controllers. */
+export function clearQueue(): void {
+  queue.length = 0;
+  queued.clear();
+}
+
+export function isRunning(id: string): boolean {
+  return running.has(id);
+}
+
 function pump(): void {
-  while (running.size < MAX_CONCURRENT && queue.length > 0) {
+  while (running.size < concurrency && queue.length > 0) {
     const next = queue.shift();
     if (!next) break;
     queued.delete(next.id);
@@ -50,4 +73,17 @@ export function enqueueDownload(id: string, runner: () => Promise<void>): boolea
   queue.push({id, runner});
   pump();
   return true;
+}
+
+/**
+ * Re-pumps after the OS froze the process. A running id whose runner never
+ * settled keeps the slot occupied, so the caller must re-enqueue with a fresh
+ * id set; this only restarts the pending queue.
+ */
+export function resumeQueue(): void {
+  pump();
+}
+
+export function queueLoad(): {running: number; queued: number} {
+  return {running: running.size, queued: queue.length};
 }

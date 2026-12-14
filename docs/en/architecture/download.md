@@ -21,9 +21,22 @@ flowchart TD
 
 - Events: `album-parsed` → `chapter` → `image` → `done` / `canceled` / `error` (`pdf-start` removed).
 - `done` carries `albumDir`; the UI `saveToLibrary` writes `pagesDir` / `coverPath` / `pageCount` from it.
+- **Zero-page hard gate**: when `albumTotal === 0 || albumDone === 0`, no `done` is emitted — the call throws and fires `error`, because an album with a cover and zero pages is a failure, never a silent success (this is exactly the "cover only, 0 pages" entry point). `useDownloadTask` additionally guards `saveToLibrary` behind `albumTotal > 0`.
 - `scrambleId` takes the album-level value (API `scramble_id`); chapters fall back to the album value when missing.
 - Each image is written under `albumDir/pages/` (global numbering; extension from `imageFormat`, default `webp`).
 - `albumDir/.nomedia` keeps the system gallery from indexing covers and pages.
+
+## Page list parsing (src/core/api/parse.ts)
+
+`/chapter` `images` arrives in three shapes across normal, degraded, and rate-limited responses. `parseImageList` accepts all three and preserves page order:
+
+| Shape | Example | Handling |
+|---|---|---|
+| Array | `["00001.webp", "00002.webp"]` | Kept as-is |
+| Delimited string | `"00001.webp,00002.webp\n00003.webp"` | Split on `\s , \| ;`, empties dropped |
+| Object map | `{1: "00001.webp", 2: "00002.webp"}` | Numeric keys sort numerically, otherwise insertion order |
+
+When `pageArr` is empty but `totalPics > 0`, `buildImageItems` synthesizes the whole `00001.jpg…` sequence via `synthImageItems` (`buildFallbackImageUrl` under that chapter's `cdnBaseUrl`). This fallback was deleted in 99547c5 and is now restored: without it, any non-array response silently yielded 0 pages.
 
 ## Shared page download (src/core/download/pages.ts)
 
@@ -35,6 +48,7 @@ flowchart TD
   - `opts.preferredExt` forces a target format: mismatched files are deleted and re-fetched (format repair).
   - Each page goes through `decideImageStrategy`: `raw` write or `decodeAndSave` reassembly.
   - Native responses carry base64 directly for write-through (`ImageBytes`), avoiding decode-then-re-encode.
+  - **Write verification**: `writePageFile` goes `.tmp` → rename, then requires `fs.size() >= MIN_FILE_BYTES`; otherwise the page is removed, `.tmp` cleaned up, and one retry happens before throwing — a half file never counts as a downloaded page.
 - `fetchImageBytes` / `findExisting`: per-page fetch (3 retries) and multi-extension probing (`MIN_FILE_BYTES` guards half-written files).
 - Cancellation: setting `controller.paused` throws `CanceledError`; detected via `isCanceledError`.
 
@@ -98,7 +112,33 @@ Settings → Repair files: scan the library and backfill missing pages, covers, 
 | Case | Action |
 |---|---|
 | Path changed | Remap to the current download directory |
-| Missing / wrong-format pages | Download only what's missing |
+| `pageCount == null` or `<= 0` | Treated as a `pages` defect (historically zero-page albums become repairable); missing pages are re-downloaded and the real `pageCount` written back |
+| Page-count / format mismatch | Download only the missing or wrong-format pages |
 | Missing cover | Re-download cover |
 | Missing metadata | Refresh title, author, tags |
 | Album gone | Queue for download |
+
+## Download queue (src/web/download/queue.ts)
+
+- Concurrency is a device capability, not a preference: `autoDownloadBudget()` in `src/web/download/autoConcurrency.ts` derives `{albums, pageThreads}` from `navigator.hardwareConcurrency` / `deviceMemory` / `saveData` — 3 albums on a flagship (≥8 cores, ≥8GB), 2 on mid-range, 1 on low-RAM — and holds `albums × pageThreads ≤ 24` so decoded bitmaps cannot peak past a phone's heap. `setQueueConcurrency` immediately `pump()`s throttled work; the per-album page pool is the same budget's `pageThreads`, which overrides `calcConcurrency`.
+- Tasks persist under `jmf.download.tasks` (`readVersioned` / `writeVersioned`); per-page `onEvent` progress never hits disk — writes are debounced to status / title / error changes. On startup, `running` / `pending` are downgraded to `paused` instead of silently resuming.
+- "Resume all" (`resumeAllTasks`) `enqueueDownload`s each `paused` / `error` task; "Pause all" (`pauseAllTasks`) cancels controllers and calls `clearQueue()`.
+
+## Background downloads (Android foreground service)
+
+Capacitor's `KeepRunning` only stops the WebView from being destroyed on purpose. Without a foreground service the OS freezes the process a few minutes after the screen locks, so timers and `fetch` stall and the queue looks stuck.
+
+```mermaid
+flowchart LR
+  JS[useDownloadTask] --> KS[keepAlive.syncKeepAlive]
+  KS --> P[DownloadKeepAlivePlugin]
+  P --> S[DownloadKeepAliveService dataSync]
+  S --> N[ongoing low-priority notification + PARTIAL_WAKE_LOCK]
+  P -.stop.-> S
+```
+
+- `android/app/src/main/java/com/jmfmobile/DownloadKeepAliveService.java`: a `foregroundServiceType="dataSync"` `Service` handling START / UPDATE / STOP with `START_STICKY`; the notification is `setOngoing(true)`, `setSilent(true)`, `IMPORTANCE_LOW`, and taps reopen `MainActivity`.
+- `DownloadKeepAlivePlugin.java`: forwards `start/update/stop` to the service and holds a time-boxed (6h) `PARTIAL_WAKE_LOCK`, released in `handleOnDestroy`; also exposes `isIgnoringBatteryOptimizations` / `requestIgnoreBatteryOptimizations`.
+- Manifest gains `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC`, `WAKE_LOCK`, `POST_NOTIFICATIONS` and `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`; R8 keeps both plugin classes.
+- Web side `src/web/download/keepAlive.ts`: `syncKeepAlive({done,total})` starts the service on the first active task, throttles `update` to 1s, and stops it when the queue drains (the `useDownloadTask` `finally`) or on "pause all"; `settings.backgroundDownload` off means the service never starts. Non-Android platforms return immediately.
+- `src/web/hooks/useDownloadKeeper.ts`: listens to `@capacitor/app` `appStateChange`. On resume it walks any task still marked `running` without a live runner back to `paused` and re-enqueues it (controllers do not survive a frozen process); otherwise it just calls `resumeQueue()`.

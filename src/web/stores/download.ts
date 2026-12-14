@@ -1,5 +1,8 @@
+/** Download queue store: task list, progress throttling and versioned persistence. */
 import {create} from 'zustand';
 import type {DownloadController} from '@/core/download';
+import {createUserStorage, readVersioned, writeVersioned} from '@/data/user-storage';
+import {STORAGE_KEYS, STORAGE_VERSION} from '@/data/storage-keys';
 
 export type TaskStatus = 'pending' | 'running' | 'paused' | 'done' | 'error';
 
@@ -30,6 +33,8 @@ interface DownloadState {
   setController(id: string, controller: DownloadController): void;
   pauseAll(): void;
   resumeAll(): void;
+  /** Restores persisted tasks; interrupted runs come back as `paused`. */
+  load(): Promise<void>;
 }
 
 function newTask(
@@ -67,8 +72,81 @@ function flushProgress(): void {
   useDownloadStore.setState({tasks: [...updates.values()]});
 }
 
+/* ---- persistence ---- */
+
+interface PersistedTask {
+  id: string;
+  albumId: number;
+  title: string;
+  status: TaskStatus;
+  done: number;
+  total: number;
+  chaptersDone: number;
+  chaptersTotal: number;
+  error?: string;
+}
+
+const storage = createUserStorage();
+
+function toPersisted(task: Task): PersistedTask {
+  const {controller: _controller, ...rest} = task;
+  return rest;
+}
+
+function parsePersisted(input: unknown): Task[] {
+  if (!Array.isArray(input)) return [];
+  return input
+    .filter(
+      (t): t is PersistedTask =>
+        typeof t === 'object' && t !== null && typeof (t as PersistedTask).albumId === 'number'
+    )
+    .map((t) => ({
+      ...t,
+      title: typeof t.title === 'string' ? t.title : '',
+      done: Number(t.done) || 0,
+      total: Number(t.total) || 0,
+      chaptersDone: Number(t.chaptersDone) || 0,
+      chaptersTotal: Number(t.chaptersTotal) || 0,
+      // In-flight work is never resumed automatically on launch.
+      status:
+        t.status === 'running' || t.status === 'pending'
+          ? ('paused' as const)
+          : (t.status ?? 'paused'),
+    }));
+}
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+const PERSIST_DEBOUNCE_MS = 500;
+
+function persistNow(tasks: Task[]): void {
+  void writeVersioned(storage, STORAGE_KEYS.downloadTasks, STORAGE_VERSION, tasks.map(toPersisted))
+    .catch(() => undefined);
+}
+
+function schedulePersist(): void {
+  if (persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    persistNow(useDownloadStore.getState().tasks);
+  }, PERSIST_DEBOUNCE_MS);
+}
+
 export const useDownloadStore = create<DownloadState>((set, get) => ({
   tasks: [],
+  async load() {
+    const versioned = await readVersioned<unknown>(
+      storage,
+      STORAGE_KEYS.downloadTasks,
+      STORAGE_VERSION,
+      (legacy) => legacy
+    ).catch(() => null);
+    const restored = parsePersisted(versioned?.data);
+    if (restored.length === 0) return;
+    set((state) => {
+      const seen = new Set(state.tasks.map((t) => t.albumId));
+      return {tasks: [...state.tasks, ...restored.filter((t) => !seen.has(t.albumId))]};
+    });
+  },
   add(task) {
     set((state) => {
       if (state.tasks.some((t) => t.albumId === task.albumId)) {
@@ -118,12 +196,13 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
     }));
   },
   pauseAll() {
-    const {tasks} = get();
-    tasks.forEach((t) => {
-      if (t.status === 'running' || t.status === 'pending') {
+    set((state) => ({
+      tasks: state.tasks.map((t) => {
+        if (t.status !== 'running' && t.status !== 'pending') return t;
         t.controller?.cancel();
-      }
-    });
+        return {...t, status: 'paused' as const};
+      }),
+    }));
   },
   resumeAll() {
     const {tasks} = get();
@@ -136,3 +215,31 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
     });
   },
 }));
+
+// Persist only structural changes (add/remove/status/title); per-page progress
+// updates are throttled upstream and would otherwise write every 500ms.
+function signature(tasks: Task[]): string {
+  return tasks.map((t) => `${t.id}:${t.status}:${t.error ?? ''}:${t.title}`).join('|');
+}
+
+let lastSignature = '';
+
+useDownloadStore.subscribe((state, prev) => {
+  if (state.tasks === prev.tasks) return;
+  const next = signature(state.tasks);
+  if (next === lastSignature) return;
+  const structural = state.tasks.length !== prev.tasks.length || next !== signature(prev.tasks);
+  if (!structural) return;
+  lastSignature = next;
+  schedulePersist();
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', () => {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
+    persistNow(useDownloadStore.getState().tasks);
+  });
+}

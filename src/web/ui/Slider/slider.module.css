@@ -11,34 +11,58 @@
   opacity: 0.4;
 }
 
+/* The filled portion is a gradient stop rather than an extra element: an empty
+   track with only a thumb reads as "no value" on a 2px line. */
 .slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
+  height: 2px;
+  border-radius: 0;
+  background: linear-gradient(
+    to right,
+    var(--accent-primary) 0%,
+    var(--accent-primary) var(--fill, 0%),
+    var(--color-edge) var(--fill, 0%),
+    var(--color-edge) 100%
+  );
 }
 
 .slider::-moz-range-track {
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
+  height: 2px;
+  border-radius: 0;
+  background: linear-gradient(
+    to right,
+    var(--accent-primary) 0%,
+    var(--accent-primary) var(--fill, 0%),
+    var(--color-edge) var(--fill, 0%),
+    var(--color-edge) 100%
+  );
 }
 
 .slider::-webkit-slider-thumb {
   appearance: none;
   -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  margin-top: calc(var(--space-2) * -1);
-  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  /* Centre the 14px thumb on the 2px track: (2 - 14) / 2. */
+  margin-top: calc(var(--space-2) * -1 + 2px);
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--accent-contrast);
   background: var(--accent-primary);
-  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.slider:active::-webkit-slider-thumb {
+  transform: scale(1.25);
 }
 
 .slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: 50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent-contrast);
+  border-radius: var(--radius-sm);
   background: var(--accent-primary);
-  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.slider:active::-moz-range-thumb {
+  transform: scale(1.25);
 }
