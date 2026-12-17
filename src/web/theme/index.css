@@ -765,6 +765,30 @@ input {
   }
 }
 
+:root[data-text-scale='large'] {
+  --text-label: 12px;
+  --text-label-lg: 13px;
+  --text-xs: 14px;
+  --text-sm: 16px;
+  --text-base: 18px;
+  --text-lg: 22px;
+  --text-xl: 28px;
+  --text-2xl: 36px;
+  --text-hero: 46px;
+}
+
+:root[data-text-scale='xlarge'] {
+  --text-label: 13px;
+  --text-label-lg: 14px;
+  --text-xs: 16px;
+  --text-sm: 18px;
+  --text-base: 20px;
+  --text-lg: 24px;
+  --text-xl: 30px;
+  --text-2xl: 38px;
+  --text-hero: 48px;
+}
+
 .app,
 .app-screen,
 .app-tabbar {

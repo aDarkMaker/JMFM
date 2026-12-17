@@ -25,3 +25,12 @@ export interface DownloadController {
   cancel(): void;
   paused: boolean;
 }
+
+export interface DownloadedChapter {
+  photoId: number;
+  sort: number;
+  name: string;
+  /** 1-based page index in the album-wide pages directory. */
+  pageStart: number;
+  pageCount: number;
+}

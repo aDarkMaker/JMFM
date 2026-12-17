@@ -5,6 +5,7 @@ import {albumRelativeKey, toSafRelativePath} from '@/core/fs/saf/safPaths';
 import {safFileExists, safListDirectory, safReadTextFile} from '@/core/fs/saf/safStorage';
 import {IMAGE_EXT_SET, extOf} from '@/core/model';
 import {sleep} from '@/core/net';
+import type {DownloadedChapter} from '@/core/download/types';
 
 const META_FILE = '.jmf-meta.json';
 /** Offset so locally-hashed ids never collide with real API album ids. */
@@ -18,6 +19,25 @@ export interface LocalAlbumMeta {
   chapterCount?: number;
   pageCount?: number;
   coverPath?: string;
+  chapters?: DownloadedChapter[];
+}
+
+function parseChapters(input: unknown): DownloadedChapter[] | undefined {
+  if (!Array.isArray(input)) return undefined;
+  const chapters = input.filter((item): item is DownloadedChapter => {
+    if (typeof item !== 'object' || item === null) return false;
+    const chapter = item as Partial<DownloadedChapter>;
+    return (
+      typeof chapter.photoId === 'number' &&
+      typeof chapter.sort === 'number' &&
+      typeof chapter.name === 'string' &&
+      Number.isFinite(chapter.pageStart) &&
+      Number(chapter.pageStart) >= 1 &&
+      Number.isFinite(chapter.pageCount) &&
+      Number(chapter.pageCount) >= 1
+    );
+  });
+  return chapters.length > 0 ? chapters.map((chapter) => ({...chapter})) : undefined;
 }
 
 /** Stable hash of the pages dir; used as albumId when no meta exists. */
@@ -43,6 +63,7 @@ export function parseLocalMeta(raw: string): LocalAlbumMeta | null {
       chapterCount: typeof data.chapterCount === 'number' ? data.chapterCount : undefined,
       pageCount: typeof data.pageCount === 'number' ? data.pageCount : undefined,
       coverPath: typeof data.coverPath === 'string' ? data.coverPath : undefined,
+      chapters: parseChapters(data.chapters),
     };
   } catch {
     return null;
@@ -132,6 +153,9 @@ export function mergeLibraryDuplicates(
   }
   if (incoming.coverPath && !merged.coverPath) {
     merged.coverPath = incoming.coverPath;
+  }
+  if ((!merged.chapters || merged.chapters.length === 0) && incoming.chapters?.length) {
+    merged.chapters = incoming.chapters;
   }
 
   const preferPath = (a?: string, b?: string): string | undefined => {
@@ -361,6 +385,7 @@ async function discoverUnderBase(
       filePath: albumDir,
       pagesDir,
       coverPath,
+      chapters: meta?.chapters,
       downloadedAt: Date.now(),
     });
     existingByDir.add(pagesDir);

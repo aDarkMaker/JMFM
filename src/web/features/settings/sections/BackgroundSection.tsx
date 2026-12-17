@@ -4,6 +4,8 @@ import {Capacitor} from '@capacitor/core';
 import {ListGroup} from '@/web/ui/ListGroup';
 import {ListTile} from '@/web/ui/ListTile';
 import type {Settings} from '@/data/settings';
+import {ensureNotificationPermission} from '@/web/download/nativeDownload';
+import {showToast} from '@/web/stores/toast';
 
 export interface BackgroundSectionProps {
   settings: Settings;
@@ -23,6 +25,30 @@ export function BackgroundSection({settings, update}: BackgroundSectionProps) {
         toggleValue={settings.backgroundDownload}
         disabled={!native}
         onToggleChange={(v) => void update({backgroundDownload: v})}
+      />
+      <ListTile
+        variant="plain"
+        icon="info"
+        title={t('settings.notifyComplete')}
+        subtitle={t('settings.notifyCompleteHint')}
+        toggleValue={settings.notifyOnComplete}
+        disabled={!native}
+        onToggleChange={(v) => {
+          void (async () => {
+            await update({notifyOnComplete: v});
+            if (v && !(await ensureNotificationPermission())) {
+              showToast(t('download.notificationDenied'), 'info');
+            }
+          })();
+        }}
+      />
+      <ListTile
+        variant="plain"
+        icon="sync"
+        title={t('settings.resumeQueueOnLaunch')}
+        subtitle={t('settings.resumeQueueOnLaunchHint')}
+        toggleValue={settings.resumeQueueOnLaunch}
+        onToggleChange={(v) => void update({resumeQueueOnLaunch: v})}
       />
     </ListGroup>
   );

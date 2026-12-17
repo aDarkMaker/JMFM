@@ -1,6 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
 import type {ReactNode} from 'react';
 import {createPortal} from 'react-dom';
+import {useBackLayer} from '@/web/navigation/useBackLayer';
+import {BACK_PRIORITY} from '@/web/navigation/backLayer';
+import {useModalFocus} from '@/web/hooks/useModalFocus';
 import styles from './sheet.module.css';
 
 const CLOSE_MS = 200;
@@ -26,6 +29,7 @@ export function Sheet({
 }: SheetProps) {
   const [closing, setClosing] = useState(false);
   const [mounted, setMounted] = useState(open);
+  const sheetRef = useRef<HTMLDivElement>(null);
   // Parent often nulls content in the same commit as open→false; freeze the last
   // open frame so exit anim doesn't collapse to title-only height.
   const lastTitle = useRef(title);
@@ -61,13 +65,20 @@ export function Sheet({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, mounted, locked, onClose]);
 
-  if (!mounted) return null;
-
   const requestClose = () => {
     if (locked) return;
     setClosing(true);
     onClose();
   };
+  useBackLayer({
+    active: open && mounted,
+    onClose: requestClose,
+    priority: BACK_PRIORITY.modal,
+    locked,
+  });
+  useModalFocus(open && mounted, sheetRef);
+
+  if (!mounted) return null;
 
   // Portaled to <body>: inside a tab pane the sheet would extend the pane's
   // scroll box, so opening/closing it re-lays out the whole screen (the tab bar
@@ -83,6 +94,8 @@ export function Sheet({
       onClick={requestClose}
     >
       <div
+        ref={sheetRef}
+        tabIndex={-1}
         className={[styles.sheet, card ? styles.card : ''].filter(Boolean).join(' ')}
         role="dialog"
         aria-modal="true"

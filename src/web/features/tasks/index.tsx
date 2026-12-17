@@ -117,6 +117,7 @@ function etaLabel(seconds: number | null): string {
 
 export function TasksScreen() {
   const tasks = useDownloadStore((s) => s.tasks);
+  const backgroundError = useDownloadStore((s) => s.backgroundError);
   const libraryItems = useLibraryStore((s) => s.items);
   const detailCache = useAlbumDetailStore((s) => s.cache);
   const {startDownload, cancel, removeTask, enqueueAlbum, resumeAllTasks, pauseAllTasks} =
@@ -480,6 +481,19 @@ export function TasksScreen() {
               : undefined
         }
       />
+      {backgroundError ? (
+        <div className={styles.backgroundAlert} role="alert">
+          <Icon name="warning" size={16} />
+          <span className={styles.backgroundAlertText}>{backgroundError}</span>
+          <IconButton
+            label={t('common.close')}
+            size="sm"
+            onClick={() => useDownloadStore.getState().setBackgroundError(null)}
+          >
+            <Icon name="close" size={16} />
+          </IconButton>
+        </div>
+      ) : null}
       <form className={styles.form} onSubmit={handleSubmit}>
         <div
           ref={inputRef}

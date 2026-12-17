@@ -1,6 +1,9 @@
 /** Fullscreen image preview with a fade-out before unmount. */
 import {t} from '@/web/i18n';
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
+import {useBackLayer} from '@/web/navigation/useBackLayer';
+import {BACK_PRIORITY} from '@/web/navigation/backLayer';
+import {useModalFocus} from '@/web/hooks/useModalFocus';
 import styles from './imagePreview.module.css';
 import {IconButton} from '@/web/ui/IconButton';
 import {Icon} from '@/web/shared/Icon';
@@ -18,6 +21,7 @@ const CLOSE_MS = 140;
 export function ImagePreview({open, src, alt = t('common.imagePreview'), onClose}: ImagePreviewProps) {
   const [closing, setClosing] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   // `open` flips to false while the node is still mounted; catching it during
   // render keeps the overlay alive for its exit instead of cutting to the page.
@@ -41,11 +45,16 @@ export function ImagePreview({open, src, alt = t('common.imagePreview'), onClose
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  useBackLayer({active: open, onClose, priority: BACK_PRIORITY.modal});
+  useModalFocus(open, dialogRef);
+
   const visible = open || closing;
   if (!visible || !src) return null;
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className={[styles.overlay, closing ? styles.closing : ''].filter(Boolean).join(' ')}
       role="dialog"
       aria-modal="true"

@@ -1,8 +1,5 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
-import {Capacitor} from '@capacitor/core';
-import {App as CapacitorApp} from '@capacitor/app';
 import type {ReaderTarget} from '@/web/reader/types';
-import {useNavStore} from '@/web/stores/nav';
 
 const CLOSE_MS = 220;
 
@@ -45,25 +42,5 @@ export function useReaderLifecycle() {
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (!Capacitor.isNativePlatform()) {
-      return;
-    }
-    const h = CapacitorApp.addListener('backButton', () => {
-      if (readerRef.current && !closingRef.current) {
-        closeReader();
-        return;
-      }
-      // Reader is gone; nav overlays (discover/search/detail) pop next.
-      if (useNavStore.getState().stack.length > 0) {
-        useNavStore.getState().back();
-      } else {
-        void CapacitorApp.minimizeApp();
-      }
-    });
-    return () => void h.then((x) => x.remove());
-  }, [closeReader]);
-
   return {reader, readerClosing, openReader, closeReader};
 }

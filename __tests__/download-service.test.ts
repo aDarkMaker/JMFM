@@ -121,9 +121,11 @@ describe('DownloadService end-to-end', () => {
       'chapter',
       'image',
       'image',
+      'chapter-complete',
       'chapter',
       'image',
       'image',
+      'chapter-complete',
       'done',
     ]);
     const albumParsed = events.find((e) => e.type === 'album-parsed');
@@ -133,6 +135,13 @@ describe('DownloadService end-to-end', () => {
     expect(runtime.writes.has('/downloads/测试本子/pages/0001.webp')).toBe(true);
     expect(runtime.calls.decode).toBe(4);
     expect(http.getBytes).toHaveBeenCalledTimes(4);
+    const chapters = events
+      .filter((event) => event.type === 'chapter-complete')
+      .map((event) => event.chapter);
+    expect(chapters).toEqual([
+      {photoId: 100200, sort: 1, name: '第一章', pageStart: 1, pageCount: 2},
+      {photoId: 100300, sort: 2, name: '第二章', pageStart: 3, pageCount: 2},
+    ]);
   });
 
   it('reports error when album fetch fails', async () => {

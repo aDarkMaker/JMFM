@@ -5,15 +5,17 @@ import {
   downloadPages,
   isCanceledError,
 } from './pages';
-import type {DownloadController} from './types';
+import type {DownloadController, DownloadedChapter} from './types';
 import {sanitizeTitle} from '@/core/util/filename';
 
 export type {DownloadRuntime, FileSystem, DecodedImage} from './types';
 export type {ContentSource, DownloadController} from './types';
+export type {DownloadedChapter} from './types';
 
 export type DownloadEvent =
   | {type: 'album-parsed'; title: string; chapters: number; author: string; tags: string[]}
   | {type: 'chapter'; index: number; total: number; images: number}
+  | {type: 'chapter-complete'; chapter: DownloadedChapter}
   | {type: 'image'; downloaded: number; total: number; albumDone: number; albumTotal: number}
   | {type: 'done'; albumDir: string}
   | {type: 'canceled'}
@@ -84,6 +86,7 @@ export class DownloadService {
         albumTotal += imageItems.length;
         onEvent({type: 'chapter', index: i + 1, total: totalChapters, images: imageItems.length});
         pagesStarted = true;
+        const pageStart = albumDone + 1;
         const done = await downloadPages(
           this.deps,
           imageItems,
@@ -99,6 +102,16 @@ export class DownloadService {
               albumTotal,
             })
         );
+        onEvent({
+          type: 'chapter-complete',
+          chapter: {
+            photoId: ep.photoId,
+            sort: ep.sort,
+            name: ep.name,
+            pageStart,
+            pageCount: done,
+          },
+        });
         albumDone += done;
       }
 

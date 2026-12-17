@@ -1,12 +1,18 @@
 /** Reader screen shell: toolbar + image reader + error/loading overlays. */
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useSettingsStore} from '@/web/stores/settings';
+import {t} from '@/web/i18n';
 import type {ReaderTarget} from '@/web/reader/types';
 import type {ImageReaderHandle} from '@/web/reader/image-reader';
 import {ImageReader} from '@/web/reader/image-reader';
 import {useHistoryStore} from '@/web/stores/history';
 import {ReaderToolbar} from './ReaderToolbar';
 import {ReaderStatus} from './ReaderStatus';
+import {Sheet} from '@/web/ui/Sheet';
+import {ListTile} from '@/web/ui/ListTile';
+import {Segmented} from '@/web/ui/Segmented';
+import {Slider} from '@/web/ui/Slider';
+import {setReaderKeepAwake} from '@/web/reader/nativeReader';
 import styles from './reader.module.css';
 import '@/web/reader/engine.css';
 
@@ -21,7 +27,10 @@ export function ReaderScreen({
   onClose: () => void;
   closing?: boolean;
 }) {
-  const readerMode = useSettingsStore((s) => s.settings.readerMode);
+  const settings = useSettingsStore((s) => s.settings);
+  const update = useSettingsStore((s) => s.update);
+  const readerMode = settings.readerMode;
+  const direction = settings.readerDirection;
   const isScroll = readerMode === 'scroll';
   const initialPages = target.pageCount ?? 0;
   const [page, setPage] = useState(target.startPage ?? 1);
@@ -31,6 +40,8 @@ export function ReaderScreen({
   const [retryable, setRetryable] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [pageInput, setPageInput] = useState(String(target.startPage ?? 1));
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const pageNumRef = useRef(target.startPage ?? 1);
   const imageReaderRef = useRef<ImageReaderHandle | null>(null);
   const pageInputWrapRef = useRef<HTMLDivElement>(null);
@@ -66,6 +77,17 @@ export function ReaderScreen({
       pagesRef.current = target.pageCount;
     }
   }, [target, reloadKey]);
+
+  useEffect(() => {
+    setChromeVisible(true);
+  }, [target]);
+
+  useEffect(() => {
+    void setReaderKeepAwake(settings.readerKeepAwake);
+    return () => {
+      void setReaderKeepAwake(false);
+    };
+  }, [settings.readerKeepAwake]);
 
   const goTo = useCallback((next: number) => {
     imageReaderRef.current?.goTo(next);
@@ -118,22 +140,38 @@ export function ReaderScreen({
     setRetryable(canRetry);
   }, []);
 
+  const handleTap = useCallback(
+    (zone: 'left' | 'center' | 'right') => {
+      if (!settings.readerTapZones) return;
+      if (zone === 'center') {
+        setChromeVisible((visible) => !visible);
+        return;
+      }
+      const forward = zone === 'right' ? direction === 'ltr' : direction === 'rtl';
+      goTo(pageNumRef.current + (forward ? 1 : -1));
+    },
+    [direction, goTo, settings.readerTapZones]
+  );
+
   return (
     <div className={[styles.screen, closing ? styles.closing : ''].filter(Boolean).join(' ')}>
-      <ReaderToolbar
-        title={target.title}
-        page={page}
-        total={pages}
-        pageInput={pageInput}
-        inputWrapRef={pageInputWrapRef}
-        onClose={onClose}
-        onPageInput={handlePageInputChange}
-        onPrev={() => goTo(pageNumRef.current - 1)}
-        onNext={() => goTo(pageNumRef.current + 1)}
-        onZoomOut={() => zoom(0.8)}
-        onZoomIn={() => zoom(1.25)}
-        onFit={fitToWidth}
-      />
+      {chromeVisible ? (
+        <ReaderToolbar
+          title={target.title}
+          page={page}
+          total={pages}
+          pageInput={pageInput}
+          inputWrapRef={pageInputWrapRef}
+          onClose={onClose}
+          onPageInput={handlePageInputChange}
+          onPrev={() => goTo(pageNumRef.current - 1)}
+          onNext={() => goTo(pageNumRef.current + 1)}
+          onZoomOut={() => zoom(0.8)}
+          onZoomIn={() => zoom(1.25)}
+          onFit={fitToWidth}
+          onSettings={() => setSettingsOpen(true)}
+        />
+      ) : null}
       <div className={styles.body}>
         <ImageReader
           key={reloadKey}
@@ -141,11 +179,19 @@ export function ReaderScreen({
           pagesDir={target.pagesDir}
           online={target.online}
           pageCount={target.pageCount}
+          pageStart={target.pageStart}
           startPage={target.startPage}
           mode={isScroll ? 'scroll' : 'paged'}
+          direction={direction}
+          onTap={handleTap}
           onPageChange={handleImagePageChange}
           onReady={handleImageReady}
           onError={handleImageError}
+        />
+        <div
+          className={styles.dim}
+          style={{opacity: 1 - settings.readerBrightness}}
+          aria-hidden
         />
         <ReaderStatus
           error={error}
@@ -154,6 +200,64 @@ export function ReaderScreen({
           onRetry={handleRetry}
         />
       </div>
+      <Sheet
+        open={settingsOpen}
+        title={t('reader.settings')}
+        onClose={() => setSettingsOpen(false)}
+      >
+        <div className={styles.settingsPanel}>
+          <ListTile
+            variant="plain"
+            icon="sort"
+            title={t('reader.direction')}
+            trailing={
+              <Segmented
+                size="sm"
+                options={[
+                  {value: 'ltr', label: t('reader.directionLtr')},
+                  {value: 'rtl', label: t('reader.directionRtl')},
+                ]}
+                value={direction}
+                onChange={(value) => void update({readerDirection: value})}
+                ariaLabel={t('reader.direction')}
+              />
+            }
+          />
+          <ListTile
+            variant="plain"
+            icon="info"
+            title={t('reader.tapZones')}
+            subtitle={t('reader.tapZonesHint')}
+            toggleValue={settings.readerTapZones}
+            onToggleChange={(value) => void update({readerTapZones: value})}
+          />
+          <ListTile
+            variant="plain"
+            icon="visibility"
+            title={t('reader.brightness')}
+            trailing={
+              <div className={styles.brightness}>
+                <Slider
+                  value={settings.readerBrightness}
+                  min={0.35}
+                  max={1}
+                  step={0.05}
+                  ariaLabel={t('reader.brightness')}
+                  onChange={(value) => void update({readerBrightness: value})}
+                />
+                <span>{Math.round(settings.readerBrightness * 100)}%</span>
+              </div>
+            }
+          />
+          <ListTile
+            variant="plain"
+            icon="visibility"
+            title={t('reader.keepAwake')}
+            toggleValue={settings.readerKeepAwake}
+            onToggleChange={(value) => void update({readerKeepAwake: value})}
+          />
+        </div>
+      </Sheet>
     </div>
   );
 }

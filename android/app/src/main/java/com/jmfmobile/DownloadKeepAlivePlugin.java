@@ -1,19 +1,33 @@
 package com.jmfmobile;
 
+import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.os.StatFs;
+import androidx.core.content.ContextCompat;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 /** JS-facing control for the foreground service that keeps downloads alive. */
-@CapacitorPlugin(name = "DownloadKeepAlive")
+@CapacitorPlugin(
+    name = "DownloadKeepAlive",
+    permissions = {
+        @Permission(alias = "notifications", strings = {Manifest.permission.POST_NOTIFICATIONS})
+    }
+)
 public class DownloadKeepAlivePlugin extends Plugin {
 
     private PowerManager.WakeLock wakeLock;
+    private static String pendingOpenTab;
 
     private PowerManager powerManager() {
         return (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
@@ -37,6 +51,91 @@ public class DownloadKeepAlivePlugin extends Plugin {
             wakeLock.release();
         }
         wakeLock = null;
+    }
+
+    static void requestOpenTab(String tab) {
+        pendingOpenTab = tab;
+    }
+
+    @PluginMethod
+    public void getFreeBytes(PluginCall call) {
+        try {
+            StatFs stat = new StatFs(Environment.getExternalStorageDirectory().getAbsolutePath());
+            long bytes = stat.getAvailableBytes();
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("bytes", bytes);
+            call.resolve(result);
+        } catch (Exception ex) {
+            call.reject(ex.getMessage() == null ? "getFreeBytes failed" : ex.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void getNotificationPermission(PluginCall call) {
+        boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED;
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("granted", granted);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        if (getPermissionState("notifications") == PermissionState.GRANTED) {
+            com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionCallback");
+    }
+
+    @PermissionCallback
+    private void notificationPermissionCallback(PluginCall call) {
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void notifyCompleted(PluginCall call) {
+        String title = call.getString("title", "JMFM");
+        String text = call.getString("text", "");
+        boolean shown = false;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(getContext(), Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED) {
+            DownloadKeepAliveService.notifyCompleted(getContext(), title, text);
+            shown = true;
+        }
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("shown", shown);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void consumeOpenTab(PluginCall call) {
+        com.getcapacitor.JSObject result = new com.getcapacitor.JSObject();
+        result.put("tab", pendingOpenTab);
+        pendingOpenTab = null;
+        call.resolve(result);
+    }
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        if (pendingOpenTab != null) {
+            com.getcapacitor.JSObject data = new com.getcapacitor.JSObject();
+            data.put("tab", pendingOpenTab);
+            notifyListeners("openTab", data);
+        }
     }
 
     @Override

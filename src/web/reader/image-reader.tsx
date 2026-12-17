@@ -33,11 +33,14 @@ interface ImageReaderProps {
   pagesDir?: string;
   online?: OnlineReaderSource;
   pageCount?: number;
+  pageStart?: number;
   mode: 'scroll' | 'paged';
+  direction?: 'ltr' | 'rtl';
   /** Page to open on when the reader mounts (1-based). */
   startPage?: number;
   onPageChange: (p: number) => void;
   onReady: (total: number) => void;
+  onTap?: (zone: 'left' | 'center' | 'right') => void;
   /** `retryable` is false for structural failures the user cannot retry away. */
   onError: (e: string | null, retryable?: boolean) => void;
 }
@@ -59,7 +62,19 @@ function isOnlineMeta(meta: ReaderDocMeta): meta is OnlineDocMeta {
 }
 
 export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(function ImageReader(
-  {pagesDir, online, mode, startPage, onPageChange, onReady, onError},
+  {
+    pagesDir,
+    online,
+    mode,
+    direction = 'ltr',
+    startPage,
+    pageCount,
+    pageStart,
+    onPageChange,
+    onReady,
+    onError,
+    onTap,
+  },
   ref
 ) {
   const initialMeta = pagesDir
@@ -69,6 +84,8 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       : null;
   const metaRef = useRef<ReaderDocMeta | null>(initialMeta);
   const pageRef = useRef(clamp(startPage ?? 1, 1, Number.MAX_SAFE_INTEGER));
+  const rangeStartRef = useRef(Math.max(0, (pageStart ?? 1) - 1));
+  const rangeEndRef = useRef(1);
   const scaleRef = useRef(1);
   const slotWRef = useRef(320);
   const slotHRef = useRef(320 * SLOT_RATIO + PAGE_GAP);
@@ -93,9 +110,11 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
   const onPageChangeRef = useRef(onPageChange);
   const onReadyRef = useRef(onReady);
   const onErrorRef = useRef(onError);
+  const onTapRef = useRef(onTap);
   onPageChangeRef.current = onPageChange;
   onReadyRef.current = onReady;
   onErrorRef.current = onError;
+  onTapRef.current = onTap;
 
   const measureSlots = useCallback(() => {
     const area = mode === 'scroll' ? scrollRef.current : pagedAreaRef.current;
@@ -107,7 +126,7 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
   }, [mode]);
 
   const notifyPage = useCallback((p: number) => {
-    onPageChangeRef.current(p);
+    onPageChangeRef.current(p - rangeStartRef.current);
   }, []);
 
   const pageSrc = useCallback((index: number): string | undefined => {
@@ -189,8 +208,8 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       if (prev.start === start && prev.end === end) return;
       scrollWindowRef.current = {start, end};
       const h = slotHRef.current;
-      top.style.height = `${start * h}px`;
-      bottom.style.height = `${Math.max(0, (meta.pageCount - end) * h)}px`;
+      top.style.height = `${Math.max(0, (start - rangeStartRef.current) * h)}px`;
+      bottom.style.height = `${Math.max(0, (rangeEndRef.current - end) * h)}px`;
 
       const active = pageElsRef.current;
       for (const [idx, el] of [...active.entries()]) {
@@ -226,13 +245,15 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       const meta = metaRef.current;
       if (!meta) return;
       const prev = scrollWindowRef.current;
+      const rangeStart = rangeStartRef.current;
+      const rangeEnd = rangeEndRef.current;
       if (!force && prev.start >= 0) {
         const nearStart = cur - 1 <= prev.start + SCROLL_EDGE;
         const nearEnd = cur >= prev.end - SCROLL_EDGE;
         if (!nearStart && !nearEnd) return;
       }
-      const wantStart = Math.max(0, cur - 1 - SCROLL_BACK);
-      const wantEnd = Math.min(meta.pageCount, cur - 1 + SCROLL_FRONT + 1);
+      const wantStart = Math.max(rangeStart, cur - 1 - SCROLL_BACK);
+      const wantEnd = Math.min(rangeEnd, cur - 1 + SCROLL_FRONT + 1);
       let start = prev.start;
       let end = prev.end;
       if (force || start < 0) {
@@ -245,8 +266,8 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
         if (cur >= end - SCROLL_EDGE) {
           end = Math.max(end, wantEnd);
         }
-        start = Math.max(0, start);
-        end = Math.min(meta.pageCount, end);
+        start = Math.max(rangeStart, start);
+        end = Math.min(rangeEnd, end);
         if (start === prev.start && end === prev.end) return;
       }
       patchScrollWindow(start, end);
@@ -279,9 +300,11 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       const meta = metaRef.current;
       if (!area || !meta) return;
       const h = slotHRef.current || 1;
-      let cur = clamp(Math.floor(area.scrollTop / h) + 1, 1, meta.pageCount);
+      const rangeStart = rangeStartRef.current;
+      const rangeEnd = rangeEndRef.current;
+      let cur = clamp(rangeStart + Math.floor(area.scrollTop / h) + 1, rangeStart + 1, rangeEnd);
       if (area.scrollTop + area.clientHeight >= area.scrollHeight - 2) {
-        cur = meta.pageCount;
+        cur = rangeEnd;
       }
       if (cur !== pageRef.current) {
         pageRef.current = cur;
@@ -307,11 +330,12 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
     (center: number) => {
       const meta = metaRef.current;
       if (!meta) return;
-      const pages = [center - 1, center, center + 1];
+      const pages =
+        direction === 'rtl' ? [center + 1, center, center - 1] : [center - 1, center, center + 1];
       pages.forEach((page1, slot) => {
         const img = slideRefs.current[slot];
         if (!img) return;
-        if (page1 < 1 || page1 > meta.pageCount) {
+        if (page1 < rangeStartRef.current + 1 || page1 > rangeEndRef.current) {
           img.removeAttribute('src');
           delete img.dataset.src;
           img.classList.remove('is-ready');
@@ -324,7 +348,7 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
         bindImg(img, page1 - 1);
       });
     },
-    [sizeImg, bindImg]
+    [sizeImg, bindImg, direction]
   );
 
   const flipPaged = useCallback(
@@ -332,25 +356,16 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       const meta = metaRef.current;
       if (!meta || animatingRef.current) return;
       const cur = pageRef.current;
-      const target = clamp(next, 1, meta.pageCount);
+      const target = clamp(next, rangeStartRef.current + 1, rangeEndRef.current);
       if (target === cur) return;
-      const dir = target > cur ? 1 : -1;
       animatingRef.current = true;
-      if (dir > 0) {
-        const img = slideRefs.current[2];
-        if (img) {
-          sizeImg(img);
-          bindImg(img, target - 1);
-        }
-        setTrackX(-66.6667, true);
-      } else {
-        const img = slideRefs.current[0];
-        if (img) {
-          sizeImg(img);
-          bindImg(img, target - 1);
-        }
-        setTrackX(0, true);
+      const slot = target > cur ? (direction === 'rtl' ? 0 : 2) : direction === 'rtl' ? 2 : 0;
+      const img = slideRefs.current[slot];
+      if (img) {
+        sizeImg(img);
+        bindImg(img, target - 1);
       }
+      setTrackX(slot === 0 ? 0 : -66.6667, true);
       await new Promise<void>((resolve) => {
         window.setTimeout(resolve, PAGED_FLIP_MS + 16);
       });
@@ -360,7 +375,7 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       paintPagedSlides(target);
       animatingRef.current = false;
     },
-    [sizeImg, bindImg, setTrackX, notifyPage, paintPagedSlides]
+    [sizeImg, bindImg, setTrackX, notifyPage, paintPagedSlides, direction]
   );
 
   const refreshSized = useCallback(() => {
@@ -369,10 +384,10 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       const h = slotHRef.current;
       const prev = scrollWindowRef.current;
       if (scrollTopRef.current && prev.start >= 0) {
-        scrollTopRef.current.style.height = `${prev.start * h}px`;
+        scrollTopRef.current.style.height = `${Math.max(0, (prev.start - rangeStartRef.current) * h)}px`;
       }
       if (scrollBottomRef.current && metaRef.current && prev.end >= 0) {
-        scrollBottomRef.current.style.height = `${Math.max(0, (metaRef.current.pageCount - prev.end) * h)}px`;
+        scrollBottomRef.current.style.height = `${Math.max(0, (rangeEndRef.current - prev.end) * h)}px`;
       }
       pageElsRef.current.forEach((el) => {
         el.style.height = `${h}px`;
@@ -388,13 +403,18 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
     (n: number) => {
       const meta = metaRef.current;
       if (!meta) return;
-      const next = clamp(n, 1, Math.max(1, meta.pageCount));
+      const rangeStart = rangeStartRef.current;
+      const rangeEnd = rangeEndRef.current;
+      const next = clamp(rangeStart + n, rangeStart + 1, Math.max(rangeStart + 1, rangeEnd));
       if (mode === 'scroll') {
         pageRef.current = next;
         notifyPage(next);
         const area = scrollRef.current;
         if (area) {
-          area.scrollTo({top: (next - 1) * slotHRef.current, behavior: 'smooth'});
+          area.scrollTo({
+            top: (next - rangeStart - 1) * slotHRef.current,
+            behavior: 'smooth',
+          });
         }
         ensureScrollWindow(next, true);
       } else if (Math.abs(next - pageRef.current) === 1) {
@@ -436,24 +456,29 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
     let alive = true;
     const boot = (m: ReaderDocMeta) => {
       metaRef.current = m;
-      onReadyRef.current(m.pageCount);
+      const start0 = clamp((pageStart ?? 1) - 1, 0, Math.max(0, m.pageCount - 1));
+      const total = clamp(pageCount ?? m.pageCount - start0, 1, Math.max(1, m.pageCount - start0));
+      rangeStartRef.current = start0;
+      rangeEndRef.current = start0 + total;
+      onReadyRef.current(total);
       measureSlots();
-      const first = clamp(startPage ?? 1, 1, Math.max(1, m.pageCount));
+      const firstLocal = clamp(startPage ?? 1, 1, Math.max(1, total));
+      const first = start0 + firstLocal;
       pageRef.current = first;
-      if (first > 1) {
-        onPageChangeRef.current(first);
+      if (firstLocal > 1) {
+        notifyPage(first);
       }
       if (mode === 'scroll') {
         ensureScrollWindow(first, true);
-        requestAnimationFrame(() => goTo(first));
+        requestAnimationFrame(() => goTo(firstLocal));
       } else {
         setTrackX(-33.3333, false);
         paintPagedSlides(first);
         // Prefetch the next page into the spare leading slot so the first flip lands fast.
-        const spare = slideRefs.current[0];
-        if (spare && m.pageCount >= 3) {
+        const spare = slideRefs.current[direction === 'rtl' ? 2 : 0];
+        if (spare && total >= 3) {
           sizeImg(spare);
-          bindImg(spare, Math.max(1, first - 1));
+          bindImg(spare, Math.max(start0 + 1, first - 1));
         }
       }
     };
@@ -502,10 +527,15 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
     online?.photoId,
     online?.scrambleId,
     mode,
+    pageStart,
+    pageCount,
+    startPage,
+    direction,
     measureSlots,
     ensureScrollWindow,
     paintPagedSlides,
     setTrackX,
+    notifyPage,
   ]);
 
   useEffect(() => {
@@ -564,13 +594,20 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
           const meta = metaRef.current;
           const cur = pageRef.current;
           if (!meta) return;
-          if ((dx < 0 && cur >= meta.pageCount) || (dx > 0 && cur <= 1)) return;
+          const forward = direction === 'rtl' ? dx > 0 : dx < 0;
+          const backward = direction === 'rtl' ? dx < 0 : dx > 0;
+          if (
+            (forward && cur >= rangeEndRef.current) ||
+            (backward && cur <= rangeStartRef.current + 1)
+          ) {
+            return;
+          }
           const pct = (dx / (pagedAreaRef.current?.clientWidth || 1)) * 100;
           setTrackX(-33.3333 + pct, false);
         }
       }
     },
-    [mode, refreshSized, setTrackX]
+    [mode, refreshSized, setTrackX, direction]
   );
 
   const onTouchEnd = useCallback(
@@ -578,20 +615,37 @@ export const ImageReader = forwardRef<ImageReaderHandle, ImageReaderProps>(funct
       pinchRef.current = null;
       const t = touchRef.current;
       touchRef.current = null;
-      if (!t || mode !== 'paged' || animatingRef.current) return;
+      if (!t) return;
       const touch = e.changedTouches[0];
       if (!touch) return;
       const dx = touch.clientX - t.x;
       const dy = touch.clientY - t.y;
       const dt = Math.max(1, Date.now() - t.t);
       const velocity = Math.abs(dx) / dt;
-      if (Math.abs(dx) > Math.abs(dy) * 1.2 && (Math.abs(dx) > SWIPE_MIN || velocity > 0.4)) {
-        void flipPaged(dx < 0 ? pageRef.current + 1 : pageRef.current - 1);
-      } else {
+      const moved = Math.hypot(dx, dy);
+      if (
+        mode === 'paged' &&
+        !animatingRef.current &&
+        Math.abs(dx) > Math.abs(dy) * 1.2 &&
+        (Math.abs(dx) > SWIPE_MIN || velocity > 0.4)
+      ) {
+        const forward = direction === 'rtl' ? dx > 0 : dx < 0;
+        void flipPaged(forward ? pageRef.current + 1 : pageRef.current - 1);
+        return;
+      }
+      if (moved < 12 && dt < 350) {
+        const area = mode === 'scroll' ? scrollRef.current : pagedAreaRef.current;
+        if (area) {
+          const rect = area.getBoundingClientRect();
+          const ratio = rect.width > 0 ? (touch.clientX - rect.left) / rect.width : 0.5;
+          onTapRef.current?.(ratio < 0.33 ? 'left' : ratio > 0.67 ? 'right' : 'center');
+        }
+      }
+      if (mode === 'paged' && !animatingRef.current) {
         setTrackX(-33.3333, true);
       }
     },
-    [mode, flipPaged, setTrackX]
+    [mode, flipPaged, setTrackX, direction]
   );
 
   if (mode === 'scroll') {

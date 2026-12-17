@@ -33,6 +33,9 @@ export interface AlbumCardProps {
   onDismiss?: (album: AlbumCardData) => void;
   downloading?: boolean;
   leaving?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onSelect?: (album: AlbumCardData) => void;
 }
 
 export const AlbumCard = memo(function AlbumCard({
@@ -44,6 +47,9 @@ export const AlbumCard = memo(function AlbumCard({
   onDismiss,
   downloading,
   leaving,
+  selectable = false,
+  selected = false,
+  onSelect,
 }: AlbumCardProps) {
   const tags = album.tags ?? [];
   const metaParts = [
@@ -53,10 +59,22 @@ export const AlbumCard = memo(function AlbumCard({
 
   return (
     <div
-      className={[styles.root, leaving ? styles.leaving : ''].filter(Boolean).join(' ')}
+      className={[styles.root, leaving ? styles.leaving : '', selectable ? styles.selectable : '', selected ? styles.selected : '']
+        .filter(Boolean)
+        .join(' ')}
       role="button"
       tabIndex={0}
-      onClick={() => onPress?.(album)}
+      aria-pressed={selectable ? selected : undefined}
+      onClick={() => (selectable ? onSelect?.(album) : onPress?.(album))}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        if (selectable) {
+          onSelect?.(album);
+        } else {
+          onPress?.(album);
+        }
+      }}
       aria-label={album.title}
     >
       <Poster
@@ -163,6 +181,12 @@ export const AlbumCard = memo(function AlbumCard({
           ) : null}
         </div>
       </Poster>
+      {selectable ? (
+        <span
+          className={[styles.selectDot, selected ? styles.selectDotOn : ''].filter(Boolean).join(' ')}
+          aria-hidden
+        />
+      ) : null}
       {album.progress && album.progress.total > 0 ? (
         <span className={styles.progressTrack} aria-hidden>
           <span

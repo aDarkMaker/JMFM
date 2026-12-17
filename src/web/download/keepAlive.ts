@@ -2,6 +2,7 @@
 import {Capacitor, registerPlugin} from '@capacitor/core';
 import {t} from '@/web/i18n';
 import {useSettingsStore} from '@/web/stores/settings';
+import {useDownloadStore} from '@/web/stores/download';
 
 interface KeepAlivePlugin {
   start(opts: {title?: string; text?: string; progress?: number}): Promise<void>;
@@ -25,6 +26,13 @@ function onAndroid(): boolean {
 function notifyLabel(done: number, total: number): string {
   if (total <= 0) return t('keepAlive.starting');
   return t('keepAlive.progress', {done, total});
+}
+
+function reportBackgroundError(message: string | null): void {
+  const store = useDownloadStore.getState();
+  if (store.backgroundError !== message) {
+    store.setBackgroundError(message);
+  }
 }
 
 /**
@@ -59,8 +67,10 @@ export function syncKeepAlive(active: {done: number; total: number} | null): voi
         text: notifyLabel(active.done, active.total),
         progress: percent,
       })
+      .then(() => reportBackgroundError(null))
       .catch(() => {
         running = false;
+        reportBackgroundError(t('keepAlive.failed'));
       });
     return;
   }

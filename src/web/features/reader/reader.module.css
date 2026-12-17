@@ -107,3 +107,26 @@
   background: var(--surface-canvas);
   animation: content-swap-in var(--dur-quick) var(--ease-out);
 }
+
+.dim {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: var(--scrim);
+  pointer-events: none;
+}
+
+.settingsPanel {
+  display: flex;
+  flex-direction: column;
+}
+
+.brightness {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 160px;
+  font-family: var(--font-label);
+  font-size: var(--text-label);
+  color: var(--ink-tertiary);
+}

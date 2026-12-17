@@ -7,6 +7,8 @@ import {DownloadSection} from './sections/DownloadSection';
 import {BackgroundSection} from './sections/BackgroundSection';
 import {FilterSection} from './sections/FilterSection';
 import {MaintenanceSection} from './sections/MaintenanceSection';
+import {StorageSection} from './sections/StorageSection';
+import {BackupSection} from './sections/BackupSection';
 import styles from './settings.module.css';
 
 export function SettingsScreen() {
@@ -30,6 +32,8 @@ export function SettingsScreen() {
         <BackgroundSection settings={settings} update={update} />
         <FilterSection settings={settings} update={update} />
         <MaintenanceSection imageFormat={settings.imageFormat} />
+        <StorageSection />
+        <BackupSection />
       </div>
     </div>
   );

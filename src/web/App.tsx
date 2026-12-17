@@ -25,9 +25,16 @@ import {usePullToRefresh} from './hooks/usePullToRefresh';
 import {useEdgeSwipeBack} from './hooks/useEdgeSwipeBack';
 import {useTabKeepAlive} from './hooks/useTabKeepAlive';
 import {useDownloadKeeper} from './hooks/useDownloadKeeper';
+import {useAndroidBack} from './hooks/useAndroidBack';
+import {useOpenTabFromNotification} from './hooks/useOpenTabFromNotification';
+import {useBackLayer} from '@/web/navigation/useBackLayer';
+import {BACK_PRIORITY} from '@/web/navigation/backLayer';
 import {useDailyStore} from './stores/daily';
 import {useBrowseStore} from './stores/browse';
 import {t, type MessageKey} from '@/web/i18n';
+import {createUserStorage} from '@/data/user-storage';
+import {STORAGE_KEYS} from '@/data/storage-keys';
+import {FirstRunSetup} from '@/web/features/onboarding/FirstRunSetup';
 
 const ReaderScreen = lazy(() =>
   import('@/web/features/reader').then((m) => ({default: m.ReaderScreen}))
@@ -68,16 +75,33 @@ export function App() {
   // Which pane just became active; cleared after the cue so switching back
   // can restart the animation. Null on first paint: launch must not animate.
   const [enterPane, setEnterPane] = useState<TabId | null>(null);
+  const [setupOpen, setSetupOpen] = useState(false);
   const enterTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const update = useAppUpdate();
   const updateOpen = useUpdateStore((s) => s.promptOpen);
   const contentRef = useRef<HTMLDivElement>(null);
   const theme = useSettingsStore((s) => s.settings.theme);
+  const textScale = useSettingsStore((s) => s.settings.textScale);
   const loaded = useSettingsStore((s) => s.loaded);
   const load = useSettingsStore((s) => s.load);
   const {reader, readerClosing, openReader, closeReader} = useReaderLifecycle();
   const {stack, closing: navClosing, back: navBack} = useNavStack();
   const navEntry = navClosing ?? stack[stack.length - 1];
+  useBackLayer({
+    id: 'reader',
+    active: Boolean(reader),
+    onClose: closeReader,
+    priority: BACK_PRIORITY.reader,
+    locked: readerClosing,
+  });
+  useBackLayer({
+    id: 'nav',
+    active: stack.length > 0,
+    onClose: navBack,
+    priority: BACK_PRIORITY.nav,
+    locked: Boolean(navClosing),
+  });
+  useAndroidBack();
   useKeyboardVisibility();
   useDownloadKeeper();
   const chromeHidden = useHideOnScroll();
@@ -99,6 +123,25 @@ export function App() {
       void load();
     }
   }, [loaded, load]);
+
+  useEffect(() => {
+    if (!loaded) return;
+    let cancelled = false;
+    void createUserStorage()
+      .get(STORAGE_KEYS.onboardingSeen)
+      .then((seen) => {
+        if (!cancelled && !seen) setSetupOpen(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [loaded]);
+
+  const finishSetup = useCallback(() => {
+    setSetupOpen(false);
+    void createUserStorage().set(STORAGE_KEYS.onboardingSeen, '1').catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     void useLibraryStore.getState().load();
@@ -176,6 +219,10 @@ export function App() {
     if (meta) meta.setAttribute('content', THEME_COLORS[theme]);
   }, [theme]);
 
+  useEffect(() => {
+    document.documentElement.dataset.textScale = textScale;
+  }, [textScale]);
+
   const handleTabChange = useCallback(
     (newTab: TabId) => {
       if (newTab === tab) return;
@@ -190,6 +237,8 @@ export function App() {
     },
     [tab, stack.length, navBack]
   );
+  const openTasksTab = useCallback(() => handleTabChange('tasks'), [handleTabChange]);
+  useOpenTabFromNotification(openTasksTab);
 
   useEffect(() => () => {
     if (enterTimerRef.current) clearTimeout(enterTimerRef.current);
@@ -235,6 +284,9 @@ export function App() {
   ) => (
     <div
       key={id}
+      id={`tabpanel-${id}`}
+      role="tabpanel"
+      aria-labelledby={`tab-${id}`}
       ref={pullRef}
       className="tab-pane"
       hidden={tab !== id}
@@ -262,13 +314,20 @@ export function App() {
           'library',
           libraryKeepAlive,
           <LibraryScreen
-            onOpenReader={(item, startPage) =>
+            onOpenReader={(item, startPage, chapter) =>
               openReader({
                 filePath: item.filePath,
                 title: item.title,
-                pageCount: item.pageCount,
+                pageCount: chapter?.pageCount ?? item.pageCount,
                 pagesDir: item.pagesDir,
                 albumId: item.albumId,
+                ...(chapter
+                  ? {
+                      photoId: chapter.photoId,
+                      chapterSort: chapter.sort,
+                      pageStart: chapter.pageStart,
+                    }
+                  : {}),
                 ...(startPage != null ? {startPage} : {}),
               })
             }
@@ -277,10 +336,14 @@ export function App() {
         {renderPane('tasks', tasksKeepAlive, <TasksScreen />)}
         {renderPane('settings', settingsKeepAlive, <SettingsScreen />)}
       </div>
-      <nav className="app-tabbar">
+      <nav className="app-tabbar" role="tablist" aria-label={t('tab.navigation')}>
         {TABS.map((item) => (
           <button
             key={item.id}
+            id={`tab-${item.id}`}
+            role="tab"
+            aria-selected={tab === item.id}
+            aria-controls={`tabpanel-${item.id}`}
             className={`tab-item${tab === item.id ? ' is-active' : ''}`}
             onClick={() => handleTabChange(item.id)}
           >
@@ -306,6 +369,7 @@ export function App() {
         </Suspense>
       ) : null}
       <ToastHost />
+      <FirstRunSetup open={setupOpen} onDone={finishSetup} />
       <UpdatePrompt
         open={updateOpen}
         update={update}

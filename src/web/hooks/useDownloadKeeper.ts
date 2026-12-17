@@ -1,11 +1,12 @@
 /** Restores the download queue after Android froze or killed the WebView. */
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 import {Capacitor} from '@capacitor/core';
 import {App} from '@capacitor/app';
 import {useDownloadStore} from '@/web/stores/download';
 import {useDownloadTask} from '@/web/hooks/useDownloadTask';
 import {isRunning, resumeQueue} from '@/web/download/queue';
 import {stopKeepAlive, syncKeepAlive} from '@/web/download/keepAlive';
+import {useSettingsStore} from '@/web/stores/settings';
 
 const RESUME_DELAY_MS = 400;
 
@@ -17,6 +18,18 @@ const RESUME_DELAY_MS = 400;
  */
 export function useDownloadKeeper() {
   const {resumeAllTasks} = useDownloadTask();
+  const loaded = useDownloadStore((s) => s.loaded);
+  const settingsLoaded = useSettingsStore((s) => s.loaded);
+  const resumeOnLaunch = useSettingsStore((s) => s.settings.resumeQueueOnLaunch);
+  const launchResumeDone = useRef(false);
+
+  useEffect(() => {
+    if (!loaded || !settingsLoaded || launchResumeDone.current) return;
+    launchResumeDone.current = true;
+    if (resumeOnLaunch) {
+      resumeAllTasks(['paused']);
+    }
+  }, [loaded, settingsLoaded, resumeOnLaunch, resumeAllTasks]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;

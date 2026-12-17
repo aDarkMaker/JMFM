@@ -58,17 +58,36 @@ export function AlbumDetailScreen({
   );
   const resumePage = history?.page ?? 1;
   const resumeSort = history?.chapterSort;
+  const chapters = libraryItem?.chapters;
+  const resumeChapter =
+    chapters?.find((chapter) => chapter.photoId === history?.photoId) ??
+    chapters?.find((chapter) => chapter.sort === history?.chapterSort);
 
   const openLocal = (chapterSort?: number, startPage?: number) => {
     if (!detail || !libraryItem?.pagesDir) return;
+    const chapter =
+      (chapterSort != null ? chapters?.find((item) => item.sort === chapterSort) : undefined) ??
+      resumeChapter ??
+      chapters?.[0];
+    const matchesHistory =
+      chapter != null &&
+      (history?.photoId === chapter.photoId || history?.chapterSort === chapter.sort);
+    const page =
+      startPage ?? (chapter ? (matchesHistory ? resumePage : undefined) : history?.page);
     onOpenReader({
       filePath: libraryItem.filePath,
       title: detail.name,
-      pageCount: libraryItem.pageCount,
+      pageCount: chapter?.pageCount ?? libraryItem.pageCount,
       pagesDir: libraryItem.pagesDir,
       albumId: detail.albumId,
-      ...(chapterSort != null ? {chapterSort} : {}),
-      ...(startPage != null ? {startPage} : {}),
+      ...(chapter
+        ? {
+            photoId: chapter.photoId,
+            chapterSort: chapter.sort,
+            pageStart: chapter.pageStart,
+          }
+        : {}),
+      ...(page != null ? {startPage: page} : {}),
     });
   };
 
@@ -117,7 +136,7 @@ export function AlbumDetailScreen({
   const handleRead = () => {
     if (!detail) return;
     if (libraryItem?.pagesDir) {
-      openLocal(undefined, resumePage);
+      openLocal();
       return;
     }
     openOnline(undefined, history ? resumePage : undefined);

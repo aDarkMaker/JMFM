@@ -22,10 +22,13 @@ export interface HistoryEntry {
 
 interface HistoryState {
   entries: Record<string, HistoryEntry>;
+  chapters: Record<string, HistoryEntry>;
   loaded: boolean;
   load(): Promise<void>;
   record(entry: Omit<HistoryEntry, 'updatedAt'>): void;
+  importEntries(entries: HistoryEntry[], mode: 'merge' | 'replace'): void;
   get(albumId: number): HistoryEntry | undefined;
+  getChapter(albumId: number, photoId?: number): HistoryEntry | undefined;
   recent(limit: number): HistoryEntry[];
   remove(albumId: number): void;
 }
@@ -33,6 +36,43 @@ interface HistoryState {
 const storage = createUserStorage();
 let pending: Record<string, HistoryEntry> | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
+
+export function historyKey(albumId: number, photoId?: number): string {
+  return photoId != null ? `${albumId}:${photoId}` : String(albumId);
+}
+
+export function deriveAlbumLatest(
+  chapters: Record<string, HistoryEntry>
+): Record<string, HistoryEntry> {
+  const latest: Record<string, HistoryEntry> = {};
+  for (const entry of Object.values(chapters)) {
+    const key = String(entry.albumId);
+    const current = latest[key];
+    if (!current || entry.updatedAt >= current.updatedAt) {
+      latest[key] = entry;
+    }
+  }
+  return latest;
+}
+
+function pruneChapters(entries: Record<string, HistoryEntry>): Record<string, HistoryEntry> {
+  const list = Object.values(entries);
+  if (list.length <= MAX_ENTRIES) {
+    return entries;
+  }
+  const kept = list.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_ENTRIES);
+  return Object.fromEntries(kept.map((entry) => [historyKey(entry.albumId, entry.photoId), entry]));
+}
+
+export function parseHistoryEntries(input: unknown): Record<string, HistoryEntry> {
+  const list = Array.isArray(input) ? (input as HistoryEntry[]) : [];
+  const chapters: Record<string, HistoryEntry> = {};
+  for (const entry of list) {
+    if (typeof entry?.albumId !== 'number') continue;
+    chapters[historyKey(entry.albumId, entry.photoId)] = entry;
+  }
+  return pruneChapters(chapters);
+}
 
 function flush(): void {
   timer = null;
@@ -62,6 +102,7 @@ export function pruneEntries(entries: Record<string, HistoryEntry>): Record<stri
 
 export const useHistoryStore = create<HistoryState>((set, get) => ({
   entries: {},
+  chapters: {},
   loaded: false,
 
   async load() {
@@ -76,14 +117,8 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
         set({loaded: true});
         return;
       }
-      const parsed = versioned.data;
-      const list = Array.isArray(parsed) ? (parsed as HistoryEntry[]) : [];
-      const entries: Record<string, HistoryEntry> = {};
-      for (const entry of list) {
-        if (typeof entry?.albumId !== 'number') continue;
-        entries[String(entry.albumId)] = entry;
-      }
-      set({entries: pruneEntries(entries), loaded: true});
+      const pruned = parseHistoryEntries(versioned.data);
+      set({chapters: pruned, entries: deriveAlbumLatest(pruned), loaded: true});
     } catch {
       set({loaded: true});
     }
@@ -91,15 +126,36 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
 
   record(entry) {
     if (!Number.isFinite(entry.albumId) || entry.albumId <= 0) return;
-    const next = pruneEntries({
-      ...get().entries,
-      [String(entry.albumId)]: {...entry, updatedAt: Date.now()},
+    const next = pruneChapters({
+      ...get().chapters,
+      [historyKey(entry.albumId, entry.photoId)]: {...entry, updatedAt: Date.now()},
     });
-    set({entries: next});
+    set({chapters: next, entries: deriveAlbumLatest(next)});
     scheduleSave(next);
   },
 
+  importEntries(entries, mode) {
+    const next = mode === 'replace' ? {} : {...get().chapters};
+    for (const entry of entries) {
+      if (!Number.isFinite(entry.albumId) || entry.albumId <= 0) continue;
+      const key = historyKey(entry.albumId, entry.photoId);
+      const current = next[key];
+      if (mode === 'merge' && current && current.updatedAt >= entry.updatedAt) continue;
+      next[key] = {...entry};
+    }
+    const pruned = pruneChapters(next);
+    set({chapters: pruned, entries: deriveAlbumLatest(pruned)});
+    scheduleSave(pruned);
+  },
+
   get(albumId) {
+    return get().entries[String(albumId)];
+  },
+
+  getChapter(albumId, photoId) {
+    if (photoId != null) {
+      return get().chapters[historyKey(albumId, photoId)] ?? get().entries[String(albumId)];
+    }
     return get().entries[String(albumId)];
   },
 
@@ -110,9 +166,13 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
   },
 
   remove(albumId) {
-    const next = {...get().entries};
-    delete next[String(albumId)];
-    set({entries: next});
+    const next = {...get().chapters};
+    for (const [key, entry] of Object.entries(next)) {
+      if (entry.albumId === albumId) {
+        delete next[key];
+      }
+    }
+    set({chapters: next, entries: deriveAlbumLatest(next)});
     scheduleSave(next);
   },
 }));

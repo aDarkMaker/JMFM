@@ -10,6 +10,8 @@ export interface ReaderTarget {
   filePath: string;
   title: string;
   pageCount?: number;
+  /** 1-based start page in the album-wide local pages directory. */
+  pageStart?: number;
   pagesDir?: string;
   /** Stream pages from the API (decoded in-memory); preferred when no local copy. */
   online?: OnlineReaderSource;

@@ -15,9 +15,17 @@ export interface Settings {
   blacklistTags: string[];
   whitelistTags: string[];
   theme: 'light' | 'dark';
+  textScale: 'normal' | 'large' | 'xlarge';
   readerMode: 'scroll' | 'paged';
+  readerDirection: 'ltr' | 'rtl';
+  readerTapZones: boolean;
+  readerBrightness: number;
+  readerKeepAwake: boolean;
   /** Keep downloads running in an Android foreground service while backgrounded. */
   backgroundDownload: boolean;
+  /** Resume tasks left paused by a previous process only when explicitly requested. */
+  resumeQueueOnLaunch: boolean;
+  notifyOnComplete: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,8 +39,15 @@ export const DEFAULT_SETTINGS: Settings = {
   blacklistTags: [],
   whitelistTags: [],
   theme: 'dark',
+  textScale: 'normal',
   readerMode: 'scroll',
+  readerDirection: 'ltr',
+  readerTapZones: true,
+  readerBrightness: 1,
+  readerKeepAwake: false,
   backgroundDownload: true,
+  resumeQueueOnLaunch: false,
+  notifyOnComplete: true,
 };
 
 /** Strip Documents/ prefix for native Capacitor fs (already rooted at Directory.Documents). */
@@ -61,8 +76,16 @@ export function sanitizeSettings(raw: Partial<Settings>): Settings {
     blacklistTags: sanitizeBlacklist(raw.blacklistTags),
     whitelistTags: sanitizeWhitelist(raw.whitelistTags),
     theme: raw.theme === 'light' ? 'light' : 'dark',
+    textScale:
+      raw.textScale === 'large' || raw.textScale === 'xlarge' ? raw.textScale : 'normal',
     readerMode: raw.readerMode === 'paged' ? 'paged' : 'scroll',
+    readerDirection: raw.readerDirection === 'rtl' ? 'rtl' : 'ltr',
+    readerTapZones: raw.readerTapZones !== false,
+    readerBrightness: normalizeFloat(raw.readerBrightness, 0.35, 1, DEFAULT_SETTINGS.readerBrightness),
+    readerKeepAwake: raw.readerKeepAwake === true,
     backgroundDownload: raw.backgroundDownload !== false,
+    resumeQueueOnLaunch: raw.resumeQueueOnLaunch === true,
+    notifyOnComplete: raw.notifyOnComplete !== false,
   };
 }
 
@@ -112,6 +135,17 @@ function normalizeInt(
     return fallback;
   }
   return Math.min(max, Math.max(min, Math.trunc(v)));
+}
+
+function normalizeFloat(
+  value: number | undefined,
+  min: number,
+  max: number,
+  fallback: number
+): number {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return fallback;
+  return Math.min(max, Math.max(min, v));
 }
 
 export interface SettingsStorage {

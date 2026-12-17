@@ -18,6 +18,7 @@ export interface ReaderToolbarProps {
   onZoomOut: () => void;
   onZoomIn: () => void;
   onFit: () => void;
+  onSettings: () => void;
 }
 
 export function ReaderToolbar({
@@ -33,6 +34,7 @@ export function ReaderToolbar({
   onZoomOut,
   onZoomIn,
   onFit,
+  onSettings,
 }: ReaderToolbarProps) {
   return (
     <div className={styles.toolbar}>
@@ -67,6 +69,9 @@ export function ReaderToolbar({
         </IconButton>
         <IconButton label={t('reader.fit')} size="sm" onClick={onFit}>
           <Icon name="visibility" size={18} />
+        </IconButton>
+        <IconButton label={t('reader.settings')} size="sm" onClick={onSettings}>
+          <Icon name="settings" size={18} />
         </IconButton>
       </div>
     </div>

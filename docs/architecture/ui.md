@@ -59,7 +59,7 @@ flowchart LR
 | --- | --- | --- |
 | `Home` | `HomeScreen` | 每日推荐列表 |
 | `Library` | `LibraryScreen` | 本地漫画库 + 搜索 + 分类筛选（全部/收藏/已下载/常看） |
-| `Tasks` | `TasksScreen` | 下载任务与进度（串行排队） |
+| `Tasks` | `TasksScreen` | 下载任务与进度（按设备档位并发排队） |
 | `Settings` | `SettingsScreen` | 应用设置 |
 | `Reader` | `ReaderScreen` | 阅读器：图片直读 |
 
@@ -69,7 +69,7 @@ flowchart LR
 - **Library**：展示已下载漫画，支持搜索与四分类筛选（全部/收藏/已下载/常看），支持收藏、删除、打开阅读；删除使用 `ConfirmDialog`。搜索框为 `shared/SearchBar`（capsule），与下载页 ID 输入框同构，顶部间距 `--space-3`。
 - **Tasks**：任务按状态分组渲染——「进行中」「已暂停 / 失败」「已完成」（末组默认折叠）。每张卡是「48px 封面 + 标题 + 状态胶囊 + 百分比 + 进度条 + `n/m 页 · c/t 章 · 速度/剩余`」；主按钮随状态在暂停 / 继续 / 重试之间切换，详情、复制 ID、删除收进「更多」`ui/Sheet`。速度用 `updateProgress` 时间戳的 EMA（0.35 权重，4s 无更新即归零），避免每页重算导致读数抖动。并发本数由 `autoDownloadBudget()` 按设备档位驱动 `queue.ts`；「全部继续」调用 `resumeAllTasks()` 真正重新入队，「全部暂停」同时清空待跑队列并撤下前台服务通知；完成 3s 后 Web Animations 高度折叠离场。任务列表持久化到 `jmf.download.tasks`（`STORAGE_VERSION` 信封），启动时 `running/pending` 一律降级为 `paused`。
 - **Reader**：图片直读（`image-reader.tsx` + `image-loader.ts`）：纵向窗口 ±1/+3，横向三页轨道；`is-ready` 置位走 `requestAnimationFrame` 合批，一次滚动落进多页时不与布局交替。`ReaderScreen` 由 `App` 用 `React.lazy` 懒加载。
-- **Settings**：六组 `ui/ListGroup`（01 显示 / 02 下载 / 03 网络 / 04 后台任务 / 05 内容过滤 / 06 通用），顶部粘性组索引条用 `ui/Chip` 锚点滚动，组 id 由 `ListGroup` 的 `id` 提供。「04 后台任务」承载后台下载开关与电池优化豁免入口；「06 通用」的「修复文件」扫描并补齐缺失页面与封面，扫描进度条与入队提示常驻（跨 Tab 不中断）；「检查更新」下载进度由 `useUpdateStore` 承载，切页后回设置页仍可见。
+- **Settings**：八组 `ui/ListGroup`（01 显示 / 02 下载 / 03 网络 / 04 后台任务 / 05 内容过滤 / 06 通用 / 07 存储中心 / 08 备份与恢复），顶部粘性组索引条用 `ui/Chip` 锚点滚动，组 id 由 `ListGroup` 的 `id` 提供。「01 显示」包含阅读方向、点击区、亮度与保持亮屏；「04 后台任务」包含后台下载、完成通知与启动恢复队列；「06 通用」的「修复文件」扫描并补齐缺失页面与封面；「07 存储中心」按需统计下载、临时文件和孤立目录；「08 备份与恢复」只导出可移植的用户状态，不包含漫画文件和设备路径。
 
 ## Tab 保活
 

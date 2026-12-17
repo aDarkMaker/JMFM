@@ -36,4 +36,4 @@ JMFM 是禁漫天堂的漫画下载器。Capacitor + React Web + TypeScript，�
 
 ## 当前状态
 
-每日推荐、下载 pages、本地阅读、资源库、串行队列、资源修复均已可用。`bun run apk` 可打包 Android 安装包。
+每日推荐、下载 pages、本地阅读、章节级续读、资源库、并发队列、资源修复、存储中心和本地备份均已可用。`bun run apk` 可打包 Android 安装包。

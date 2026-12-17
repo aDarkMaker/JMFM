@@ -8,10 +8,12 @@ export const STORAGE_KEYS = {
   history: 'jmf.history',
   downloadTasks: 'jmf.download.tasks',
   updateRelease: 'jmf.update.release',
+  backupSafety: 'jmf.backup.safety',
+  onboardingSeen: 'jmf.onboarding.seen',
 } as const;
 
 /**
  * Bump whenever a persisted structure changes shape. `readVersioned` routes
  * older payloads (including unversioned legacy ones, `0`) through `migrate`.
  */
-export const STORAGE_VERSION = 1;
+export const STORAGE_VERSION = 2;

@@ -1,5 +1,8 @@
 /** Modal dialog: overlay fade + card rise, with a real exit before unmount. */
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import {useBackLayer} from '@/web/navigation/useBackLayer';
+import {BACK_PRIORITY} from '@/web/navigation/backLayer';
+import {useModalFocus} from '@/web/hooks/useModalFocus';
 import styles from './dialog.module.css';
 
 export interface DialogAction {
@@ -34,6 +37,8 @@ export function Dialog({
 }: DialogProps) {
   const [closing, setClosing] = useState(false);
   const [prevOpen, setPrevOpen] = useState(open);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   // The caller unmounts by flipping `open`; catching that during render keeps
   // the overlay on screen for its exit instead of vanishing in one frame.
@@ -48,11 +53,13 @@ export function Dialog({
     return () => clearTimeout(timer);
   }, [closing]);
 
-  if (!open && !closing) return null;
-
   const dismiss = () => {
     if (!locked) onClose?.();
   };
+  useBackLayer({active: open, onClose: dismiss, priority: BACK_PRIORITY.modal, locked});
+  useModalFocus(open, cardRef);
+
+  if (!open && !closing) return null;
 
   return (
     <div
@@ -61,13 +68,15 @@ export function Dialog({
       onClick={dismiss}
     >
       <div
+        ref={cardRef}
+        tabIndex={-1}
         className={styles.card}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="jmfm-dialog-title"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="jmfm-dialog-title" className={styles.title}>
+        <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
         {message != null ? (

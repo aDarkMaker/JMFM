@@ -35,3 +35,19 @@ export async function clearRecentSearches(): Promise<void> {
     // ignore
   }
 }
+
+export async function restoreRecentSearches(
+  terms: string[],
+  mode: 'merge' | 'replace'
+): Promise<void> {
+  const current = mode === 'merge' ? await readRecentSearches() : [];
+  const next = [...new Set([...terms, ...current].map((term) => term.trim()).filter(Boolean))].slice(
+    0,
+    MAX_RECENT
+  );
+  try {
+    await createUserStorage().set(STORAGE_KEYS.recentSearches, JSON.stringify(next));
+  } catch {
+    // Restoring other user data must still proceed when recent searches fail.
+  }
+}

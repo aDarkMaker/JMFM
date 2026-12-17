@@ -1,5 +1,8 @@
 import {t} from '@/web/i18n';
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import {useBackLayer} from '@/web/navigation/useBackLayer';
+import {BACK_PRIORITY} from '@/web/navigation/backLayer';
+import {useModalFocus} from '@/web/hooks/useModalFocus';
 import styles from './confirmDialog.module.css';
 
 export interface ConfirmDialogProps {
@@ -31,6 +34,8 @@ export function ConfirmDialog({
   const [closing, setClosing] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closingRef = useRef(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!open) {
@@ -56,6 +61,13 @@ export function ConfirmDialog({
     }, CLOSE_MS);
   };
 
+  useBackLayer({
+    active: open,
+    onClose: () => dismiss(onCancel),
+    priority: BACK_PRIORITY.modal,
+  });
+  useModalFocus(open, cardRef);
+
   if (!open) return null;
 
   return (
@@ -65,13 +77,15 @@ export function ConfirmDialog({
       onClick={() => dismiss(onCancel)}
     >
       <div
+        ref={cardRef}
+        tabIndex={-1}
         className={styles.card}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
+        aria-labelledby={titleId}
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id="confirm-dialog-title" className={styles.title}>
+        <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
         <div className={[styles.message, messageEllipsis ? styles.ellipsis : ''].filter(Boolean).join(' ')}>

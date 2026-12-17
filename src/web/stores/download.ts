@@ -21,6 +21,8 @@ export interface Task {
 
 interface DownloadState {
   tasks: Task[];
+  loaded: boolean;
+  backgroundError: string | null;
   add(task: Omit<Task, 'status' | 'done' | 'chaptersDone' | 'chaptersTotal' | 'total'>): void;
   addBatch(
     tasks: Omit<Task, 'status' | 'done' | 'chaptersDone' | 'chaptersTotal' | 'total'>[]
@@ -31,6 +33,7 @@ interface DownloadState {
   updateChapter(id: string, chaptersDone: number, chaptersTotal: number): void;
   setTitle(id: string, title: string): void;
   setController(id: string, controller: DownloadController): void;
+  setBackgroundError(message: string | null): void;
   pauseAll(): void;
   resumeAll(): void;
   /** Restores persisted tasks; interrupted runs come back as `paused`. */
@@ -133,19 +136,26 @@ function schedulePersist(): void {
 
 export const useDownloadStore = create<DownloadState>((set, get) => ({
   tasks: [],
+  loaded: false,
+  backgroundError: null,
   async load() {
-    const versioned = await readVersioned<unknown>(
-      storage,
-      STORAGE_KEYS.downloadTasks,
-      STORAGE_VERSION,
-      (legacy) => legacy
-    ).catch(() => null);
-    const restored = parsePersisted(versioned?.data);
-    if (restored.length === 0) return;
-    set((state) => {
-      const seen = new Set(state.tasks.map((t) => t.albumId));
-      return {tasks: [...state.tasks, ...restored.filter((t) => !seen.has(t.albumId))]};
-    });
+    try {
+      const versioned = await readVersioned<unknown>(
+        storage,
+        STORAGE_KEYS.downloadTasks,
+        STORAGE_VERSION,
+        (legacy) => legacy
+      ).catch(() => null);
+      const restored = parsePersisted(versioned?.data);
+      if (restored.length > 0) {
+        set((state) => {
+          const seen = new Set(state.tasks.map((t) => t.albumId));
+          return {tasks: [...state.tasks, ...restored.filter((t) => !seen.has(t.albumId))]};
+        });
+      }
+    } finally {
+      set({loaded: true});
+    }
   },
   add(task) {
     set((state) => {
@@ -194,6 +204,9 @@ export const useDownloadStore = create<DownloadState>((set, get) => ({
     set((state) => ({
       tasks: state.tasks.map((t) => (t.id === id ? {...t, controller} : t)),
     }));
+  },
+  setBackgroundError(message) {
+    set({backgroundError: message});
   },
   pauseAll() {
     set((state) => ({

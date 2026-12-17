@@ -31,4 +31,14 @@ describe('settings sanitizeSettings', () => {
   it('defaults whitelist to empty', () => {
     expect(sanitizeSettings({}).whitelistTags).toEqual([]);
   });
+
+  it('bounds reader brightness and normalizes new display defaults', () => {
+    const low = sanitizeSettings({readerBrightness: 0.1, readerDirection: 'rtl'});
+    expect(low.readerBrightness).toBe(0.35);
+    expect(low.readerDirection).toBe('rtl');
+    expect(low.readerTapZones).toBe(true);
+    expect(low.readerKeepAwake).toBe(false);
+    expect(sanitizeSettings({textScale: 'xlarge'}).textScale).toBe('xlarge');
+    expect(sanitizeSettings({readerBrightness: 9}).readerBrightness).toBe(1);
+  });
 });

@@ -23,6 +23,13 @@ import {syncKeepAlive, stopKeepAlive} from '@/web/download/keepAlive';
 import {uid} from '@/web/library/uid';
 import {autoDownloadBudget, readDeviceProfile} from '@/web/download/autoConcurrency';
 import {formatTaskError} from '@/web/util/formatTaskError';
+import {isStorageFullError} from '@/core/download/preflight';
+import {preflightDownload, lowStorageMessage} from '@/web/download/preflight';
+import {notifyDownloadComplete} from '@/web/download/nativeDownload';
+import {showToast} from '@/web/stores/toast';
+import {t} from '@/web/i18n';
+import type {TaskStatus} from '@/web/stores/download';
+import type {DownloadedChapter} from '@/core/download/types';
 
 export function useDownloadTask() {
   const downloadPath = useSettingsStore((s) => s.settings.downloadPath);
@@ -62,6 +69,7 @@ export function useDownloadTask() {
       const albumId = task.albumId;
       let albumInfo: AlbumInfo | null = null;
       let albumTotal = 0;
+      const chapterManifest: DownloadedChapter[] = [];
       const controller = {
         paused: false,
         cancel() {
@@ -85,6 +93,8 @@ export function useDownloadTask() {
               useDownloadStore.getState().updateChapter(taskId, 0, e.chapters);
             } else if (e.type === 'chapter') {
               useDownloadStore.getState().updateChapter(taskId, e.index, e.total);
+            } else if (e.type === 'chapter-complete') {
+              chapterManifest.push(e.chapter);
             } else if (e.type === 'image') {
               albumTotal = e.albumTotal;
               useDownloadStore.getState().updateProgress(taskId, e.albumDone, e.albumTotal);
@@ -106,8 +116,18 @@ export function useDownloadTask() {
             albumDir,
             http,
             runtime,
-            useLibraryStore.getState()
+            useLibraryStore.getState(),
+            chapterManifest
           );
+          if (useSettingsStore.getState().settings.notifyOnComplete) {
+            const completedTitle =
+              useDownloadStore.getState().tasks.find((item) => item.id === taskId)?.title ??
+              task.title;
+            void notifyDownloadComplete(
+              t('download.doneTitle'),
+              t('download.doneText', {title: completedTitle})
+            );
+          }
         }
       } catch (err) {
         if (isCanceledError(err)) {
@@ -118,6 +138,13 @@ export function useDownloadTask() {
               useDownloadStore.getState().setStatus(taskId, 'paused');
             }
           }
+        } else if (isStorageFullError(err)) {
+          const store = useDownloadStore.getState();
+          store.pauseAll();
+          clearQueue();
+          stopKeepAlive();
+          store.setStatus(taskId, 'paused', t('download.storageFull'));
+          showToast(t('download.storageFull'), 'error');
         } else {
           useDownloadStore
             .getState()
@@ -154,10 +181,10 @@ export function useDownloadTask() {
   );
 
   /** Restart every paused/errored task by actually re-queueing it. */
-  const resumeAllTasks = useCallback((): number => {
+  const resumeAllTasks = useCallback((statuses: TaskStatus[] = ['paused', 'error']): number => {
     const paused = useDownloadStore
       .getState()
-      .tasks.filter((t) => t.status === 'paused' || t.status === 'error');
+      .tasks.filter((t) => statuses.includes(t.status));
     if (paused.length === 0) return 0;
     useDownloadStore.getState().resumeAll();
     let count = 0;
@@ -199,12 +226,29 @@ export function useDownloadTask() {
 
   const enqueueAlbum = useCallback(
     (albumId: number, title: string): void => {
-      const id = uid();
-      useDownloadStore.getState().addBatch([{id, albumId, title}]);
-      const task = useDownloadStore.getState().tasks.find((t) => t.albumId === albumId);
-      if (task) {
-        startDownload(task.id);
-      }
+      void (async () => {
+        const existing = useDownloadStore.getState().tasks.find((task) => task.albumId === albumId);
+        if (!existing) {
+          const result = await preflightDownload(useSettingsStore.getState().settings);
+          if (result.blockers.includes('not-writable')) {
+            showToast(t('download.notWritable'), 'error');
+            return;
+          }
+          if (result.blockers.includes('low-storage')) {
+            showToast(t('download.lowStorage', {mb: lowStorageMessage()}), 'error');
+            return;
+          }
+          if (result.notificationsDenied) {
+            showToast(t('download.notificationDenied'), 'info');
+          }
+        }
+        const id = uid();
+        useDownloadStore.getState().addBatch([{id, albumId, title}]);
+        const task = useDownloadStore.getState().tasks.find((item) => item.albumId === albumId);
+        if (task) {
+          startDownload(task.id);
+        }
+      })();
     },
     [startDownload]
   );

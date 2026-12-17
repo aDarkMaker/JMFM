@@ -20,6 +20,7 @@ import {t} from '@/web/i18n';
 import {showToast} from '@/web/stores/toast';
 import {writeLocalAlbumMeta} from '@/web/library/saveToLibrary';
 import {createDownloadRuntime} from '@/web/download/createDownloadRuntime';
+import type {DownloadedChapter} from '@/core/download/types';
 
 export interface LibraryItem {
   albumId: number;
@@ -34,6 +35,7 @@ export interface LibraryItem {
   favorite?: boolean;
   lastOpenedAt?: number;
   downloadedAt: number;
+  chapters?: DownloadedChapter[];
 }
 
 const KEY = STORAGE_KEYS.library;
@@ -101,6 +103,7 @@ interface LibraryState {
   patchItem(albumId: number, patch: Partial<Omit<LibraryItem, 'albumId'>>): void;
   remove(albumId: number): void;
   toggleFavorite(albumId: number): void;
+  importFavorites(ids: number[], mode: 'merge' | 'replace'): void;
   markOpened(albumId: number): void;
 }
 
@@ -131,6 +134,7 @@ async function persistResolvedIds(
       chapterCount: item.chapterCount,
       pageCount: item.pageCount,
       coverPath: item.coverPath,
+      chapters: item.chapters,
     });
   }
   useLibraryStore.setState({items: next});
@@ -300,6 +304,16 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
   toggleFavorite(albumId) {
     const items = get().items.map((i) =>
       i.albumId === albumId ? {...i, favorite: !i.favorite} : i
+    );
+    set({items});
+    scheduleSave(items);
+  },
+  importFavorites(ids, mode) {
+    const selected = new Set(ids);
+    const items = get().items.map((item) =>
+      selected.has(item.albumId) || (mode === 'merge' && item.favorite)
+        ? {...item, favorite: true}
+        : {...item, favorite: false}
     );
     set({items});
     scheduleSave(items);

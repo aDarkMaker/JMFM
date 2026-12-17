@@ -5,6 +5,7 @@ import {downloadCover} from './cover';
 import {clearImageDocCache} from '@/web/reader/image-doc';
 import {atomicWrite} from '@/core/fs/write';
 import type {LocalAlbumMeta} from './discoverLibrary';
+import type {DownloadedChapter} from '@/core/download/types';
 
 const META_FILE = '.jmf-meta.json';
 
@@ -26,6 +27,7 @@ interface LibraryWriter {
     filePath: string;
     pagesDir?: string;
     coverPath?: string;
+    chapters?: DownloadedChapter[];
   }): void;
 }
 
@@ -36,7 +38,8 @@ export async function saveToLibrary(
   albumDir: string,
   http: HttpClient,
   runtime: DownloadRuntime,
-  writer: LibraryWriter
+  writer: LibraryWriter,
+  chapters: DownloadedChapter[] = []
 ): Promise<void> {
   let coverPath: string | undefined;
   try {
@@ -54,6 +57,7 @@ export async function saveToLibrary(
     filePath: albumDir,
     pagesDir: `${albumDir}/pages`,
     coverPath,
+    chapters: chapters.length > 0 ? chapters : undefined,
   });
   await persistLocalMeta(runtime, albumDir, {
     albumId,
@@ -63,6 +67,7 @@ export async function saveToLibrary(
     chapterCount: info.chapters,
     pageCount,
     coverPath,
+    chapters: chapters.length > 0 ? chapters : undefined,
   });
   void preloadCovers([coverPath]);
   clearImageDocCache(`${albumDir}/pages`);

@@ -1,4 +1,5 @@
 .root {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--surface-card);
@@ -15,6 +16,33 @@
      offscreen cards so long home feeds stay scrollable. */
   content-visibility: auto;
   contain-intrinsic-size: auto 240px;
+}
+
+.selectable .actions {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.selected {
+  border-color: var(--accent-primary);
+}
+
+.selectDot {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 3;
+  width: var(--space-5);
+  height: var(--space-5);
+  border: 1px solid var(--ink-primary);
+  border-radius: var(--radius-pill);
+  background: var(--surface-overlay);
+}
+
+.selectDotOn {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  box-shadow: inset 0 0 0 3px var(--surface-card);
 }
 
 .root:active {
