@@ -6,17 +6,13 @@ import {
   type DownloadPreflightBlocker,
 } from '@/core/download/preflight';
 import {createDownloadRuntime} from './createDownloadRuntime';
-import {
-  ensureNotificationPermission,
-  getFreeBytes,
-} from './nativeDownload';
+import {getFreeBytes} from './nativeDownload';
 import type {Settings} from '@/data/settings';
 
 const WRITE_PROBE = '.jmf-write-probe';
 
 export interface DownloadPreflightResult {
   blockers: DownloadPreflightBlocker[];
-  notificationsDenied: boolean;
 }
 
 export async function probeWritable(fs: FileSystem, directory: string): Promise<boolean> {
@@ -45,11 +41,7 @@ export async function preflightDownload(
     freeBytes,
     marginBytes: DOWNLOAD_FREE_SPACE_MARGIN_BYTES,
   });
-  let notificationsDenied = false;
-  if (settings.backgroundDownload || settings.notifyOnComplete) {
-    notificationsDenied = !(await ensureNotificationPermission());
-  }
-  return {blockers, notificationsDenied};
+  return {blockers};
 }
 
 export function lowStorageMessage(): string {

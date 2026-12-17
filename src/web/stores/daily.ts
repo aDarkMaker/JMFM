@@ -10,6 +10,34 @@ import {readDismissed, addDismissed, removeDismissed, clearDismissed} from '@/we
 import {readCache, clearStaleCaches} from '@/web/library/dailyCache';
 import {fetchAlbumTagsBatch} from '@/web/library/albumTags';
 import {RECOMMEND_POOL_TARGET, expandPool, fetchDailyPool, type DailyFetchOptions} from '@/web/library/dailyFetch';
+import {t} from '@/web/i18n';
+
+const LIBRARY_WAIT_MS = 1500;
+const FETCH_TIMEOUT_MS = 15000;
+
+function waitAtMost(promise: Promise<void>, ms: number): Promise<void> {
+  return Promise.race([
+    promise,
+    new Promise<void>((resolve) => setTimeout(resolve, ms)),
+  ]);
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('timeout')), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function loadError(error: unknown): string {
+  if (error instanceof Error && error.message === 'timeout') {
+    return t('home.timeout');
+  }
+  return error instanceof Error ? error.message : String(error);
+}
 
 interface DailyState {
   date: string;
@@ -56,7 +84,8 @@ export const useDailyStore = create<DailyState>((set, get) => ({
       return;
     }
     await clearStaleCaches(date);
-    await Promise.all([waitForSettingsLoaded(), waitForLibraryLoaded()]);
+    await waitForSettingsLoaded();
+    await waitAtMost(waitForLibraryLoaded(), LIBRARY_WAIT_MS);
     const dismissed = await readDismissed(date);
     const cached = await readCache(date);
     if (cached && cached.length > 0) {
@@ -80,12 +109,17 @@ export const useDailyStore = create<DailyState>((set, get) => ({
     if (get().loading) return;
     set({loading: true, error: undefined, date, dismissed});
     try {
-      const result = await fetchDailyPool(createApi(), collectOptions());
+      const result = await withTimeout(
+        fetchDailyPool(createApi(), collectOptions(), (partial) => {
+          set({date, dismissed, albums: partial, poolPage: 1, error: undefined});
+        }),
+        FETCH_TIMEOUT_MS
+      );
       set({...result, dismissed, loading: false, error: undefined});
     } catch (e) {
       set({
         loading: false,
-        error: e instanceof Error ? e.message : String(e),
+        error: loadError(e),
       });
     }
   },
@@ -93,7 +127,8 @@ export const useDailyStore = create<DailyState>((set, get) => ({
   async refresh(excludeRecommended) {
     if (get().loading) return;
     const date = todayKey();
-    await Promise.all([waitForSettingsLoaded(), waitForLibraryLoaded()]);
+    await waitForSettingsLoaded();
+    await waitAtMost(waitForLibraryLoaded(), LIBRARY_WAIT_MS);
     if (excludeRecommended && excludeRecommended.length > 0) {
       const merged = [...new Set([...get().dismissed, ...excludeRecommended])];
       set({dismissed: merged, refreshExclude: excludeRecommended});
@@ -111,11 +146,14 @@ export const useDailyStore = create<DailyState>((set, get) => ({
     set({loading: true, error: undefined, date});
     try {
       const {settings} = useSettingsStore.getState();
-      const {albums, poolPage} = await expandPool(
-        createApi(),
-        get().albums,
-        get().poolPage,
-        get().albums.length + RECOMMEND_POOL_TARGET
+      const {albums, poolPage} = await withTimeout(
+        expandPool(
+          createApi(),
+          get().albums,
+          get().poolPage,
+          get().albums.length + RECOMMEND_POOL_TARGET
+        ),
+        FETCH_TIMEOUT_MS
       );
       const dismissed = await readDismissed(date);
       set({
@@ -128,7 +166,7 @@ export const useDailyStore = create<DailyState>((set, get) => ({
     } catch (e) {
       set({
         loading: false,
-        error: e instanceof Error ? e.message : String(e),
+        error: loadError(e),
       });
     }
   },

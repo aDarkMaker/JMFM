@@ -238,9 +238,6 @@ export function useDownloadTask() {
             showToast(t('download.lowStorage', {mb: lowStorageMessage()}), 'error');
             return;
           }
-          if (result.notificationsDenied) {
-            showToast(t('download.notificationDenied'), 'info');
-          }
         }
         const id = uid();
         useDownloadStore.getState().addBatch([{id, albumId, title}]);
@@ -248,7 +245,10 @@ export function useDownloadTask() {
         if (task) {
           startDownload(task.id);
         }
-      })();
+      })().catch((error) => {
+        console.error('Failed to enqueue download:', error);
+        showToast(t('download.enqueueFailed'), 'error');
+      });
     },
     [startDownload]
   );

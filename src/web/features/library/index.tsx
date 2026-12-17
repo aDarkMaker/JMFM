@@ -20,12 +20,9 @@ import {showToast} from '@/web/ui/Toast';
 import {useHistoryStore} from '@/web/stores/history';
 import {coverUrlOf} from '@/core/api';
 import {ContentSwap} from '@/web/shared/ContentSwap';
-import {Select} from '@/web/ui/Select';
-import {Button} from '@/web/ui/Button';
 import styles from './library.module.css';
 
 type CategoryKey = 'all' | 'favorite' | 'downloaded' | 'recent';
-type SortKey = 'recent' | 'downloaded' | 'title';
 
 const CATEGORIES: SegmentedOption<CategoryKey>[] = [
   {value: 'all', label: t('library.catAll')},
@@ -50,11 +47,7 @@ export function LibraryScreen({
   const markOpened = useLibraryStore((s) => s.markOpened);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<CategoryKey>('all');
-  const [sort, setSort] = useState<SortKey>('recent');
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pendingDelete, setPendingDelete] = useState<LibraryItem | null>(null);
-  const [pendingBatchDelete, setPendingBatchDelete] = useState<number[] | null>(null);
 
   const filtered = useMemo(() => {
     let list = items;
@@ -70,9 +63,7 @@ export function LibraryScreen({
       );
     }
     const sorted = [...list];
-    if (sort === 'title') {
-      sorted.sort((a, b) => a.title.localeCompare(b.title, 'zh-CN'));
-    } else if (sort === 'downloaded') {
+    if (category === 'downloaded') {
       sorted.sort((a, b) => (b.downloadedAt ?? 0) - (a.downloadedAt ?? 0));
     } else {
       sorted.sort(
@@ -81,7 +72,7 @@ export function LibraryScreen({
       );
     }
     return sorted;
-  }, [items, category, query, sort]);
+  }, [items, category, query]);
 
   const showEmpty = filtered.length === 0;
   const historyByAlbum = useHistoryStore((s) => s.entries);
@@ -107,51 +98,6 @@ export function LibraryScreen({
     void runtime.fs.unlink(item.filePath).catch(() => undefined);
     showToast(t('library.deleted', {title: item.title}), 'info');
   }, [pendingDelete, removeItem]);
-
-  const toggleSelecting = () => {
-    setSelecting((value) => !value);
-    setSelected(new Set());
-  };
-
-  const toggleSelected = (albumId: number) => {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(albumId)) {
-        next.delete(albumId);
-      } else {
-        next.add(albumId);
-      }
-      return next;
-    });
-  };
-
-  const favoriteSelected = () => {
-    const ids = [...selected];
-    const store = useLibraryStore.getState();
-    ids.forEach((albumId) => store.patchItem(albumId, {favorite: true}));
-    setSelecting(false);
-    setSelected(new Set());
-    showToast(t('library.batchFavorited', {count: ids.length}), 'success');
-  };
-
-  const confirmBatchDelete = () => {
-    const ids = pendingBatchDelete;
-    setPendingBatchDelete(null);
-    if (!ids || ids.length === 0) return;
-    const runtime = createDownloadRuntime(useSettingsStore.getState().settings);
-    void Promise.all(
-      ids.map(async (albumId) => {
-        const item = useLibraryStore.getState().items.find((entry) => entry.albumId === albumId);
-        if (!item) return;
-        await runtime.fs.unlink(item.filePath).catch(() => undefined);
-        useLibraryStore.getState().remove(albumId);
-      })
-    ).then(() => {
-      setSelecting(false);
-      setSelected(new Set());
-      showToast(t('library.batchDeleted', {count: ids.length}), 'info');
-    });
-  };
 
   const handlePress = useCallback(
     (album: AlbumCardData) => {
@@ -196,51 +142,13 @@ export function LibraryScreen({
       <div className={styles.filters}>
         <SearchBar value={query} onChange={setQuery} placeholder={t('library.search')} />
         {items.length > 0 ? (
-          <>
-            <Segmented
-              options={CATEGORIES}
-              value={category}
-              onChange={setCategory}
-              size="sm"
-              ariaLabel={t('library.category')}
-            />
-            <div className={styles.sortRow}>
-              <Select
-                label={t('library.sort')}
-                value={sort}
-                options={[
-                  {value: 'recent', label: t('library.sortRecent')},
-                  {value: 'downloaded', label: t('library.sortDownloaded')},
-                  {value: 'title', label: t('library.sortTitle')},
-                ]}
-                onChange={setSort}
-              />
-              <Button variant="ghost" size="sm" onClick={toggleSelecting}>
-                {selecting ? t('library.done') : t('library.select')}
-              </Button>
-            </div>
-            {selecting ? (
-              <div className={styles.batchBar}>
-                <span>{t('library.selected', {count: selected.size})}</span>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={selected.size === 0}
-                  onClick={favoriteSelected}
-                >
-                  {t('library.batchFavorite')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={selected.size === 0}
-                  onClick={() => setPendingBatchDelete([...selected])}
-                >
-                  {t('library.batchDelete')}
-                </Button>
-              </div>
-            ) : null}
-          </>
+          <Segmented
+            options={CATEGORIES}
+            value={category}
+            onChange={setCategory}
+            size="sm"
+            ariaLabel={t('library.category')}
+          />
         ) : null}
       </div>
       <ContentSwap
@@ -277,9 +185,6 @@ export function LibraryScreen({
                   onPress={handlePress}
                   onFavorite={handleFavorite}
                   onDelete={handleDelete}
-                  selectable={selecting}
-                  selected={selected.has(item.albumId)}
-                  onSelect={() => toggleSelected(item.albumId)}
                 />
               );
             })}
@@ -295,19 +200,6 @@ export function LibraryScreen({
         messageEllipsis
         onConfirm={confirmDelete}
         onCancel={() => setPendingDelete(null)}
-      />
-      <ConfirmDialog
-        open={pendingBatchDelete != null}
-        title={t('library.batchDeleteTitle')}
-        message={
-          pendingBatchDelete
-            ? t('library.batchDeleteMessage', {count: pendingBatchDelete.length})
-            : ''
-        }
-        confirmLabel={t('common.delete')}
-        danger
-        onConfirm={confirmBatchDelete}
-        onCancel={() => setPendingBatchDelete(null)}
       />
     </div>
   );

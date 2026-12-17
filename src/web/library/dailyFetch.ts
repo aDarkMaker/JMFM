@@ -148,7 +148,8 @@ export interface DailyFetchResult {
 /** Cold-start fetch: recent pool -> tag backfill -> blacklist -> search enrich. */
 export async function fetchDailyPool(
   api: ApiClient,
-  opts: DailyFetchOptions
+  opts: DailyFetchOptions,
+  onPartial?: (albums: AlbumSummary[]) => void
 ): Promise<DailyFetchResult> {
   const date = todayKey();
   await clearStaleCaches(date);
@@ -156,6 +157,11 @@ export async function fetchDailyPool(
   // leave enough candidates for a full 6-card grid.
   const minTarget = opts.dismissedCount + RECOMMEND_POOL_TARGET;
   const {albums: pool, poolPage} = await fetchRecentAlbums(api, minTarget);
+  const base = filterBlockedAlbums(pool, opts.blacklistTags);
+  if (base.length > 0) {
+    writeCache(date, base);
+    onPartial?.(base);
+  }
   const withTags = await fetchMissingTags(api, pool);
   const raw = filterBlockedAlbums(withTags, opts.blacklistTags);
   const matchTags = [...new Set([...opts.favTags, ...opts.whitelistTags])];
